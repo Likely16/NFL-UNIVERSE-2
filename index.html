@@ -140,6 +140,14 @@ function simulateTeam(team){
  const items=[[qb,qbStats],[rb,rbStats],[wr,wrStats],[te,teStats]];
  items.forEach(([p,s])=>{
   p.lastStats=s; p.last=fantasyPoints(s,p.position);
+  // Preserve a separate box score for every recorded regular-season week.
+  if(state.stage==="Regular Season"){
+   p.weeklyStats=p.weeklyStats||{};
+   const previous=p.weeklyStats[state.week]||{points:0,stats:{}};
+   const weekly={...previous.stats};
+   Object.keys(s).forEach(k=>weekly[k]=(weekly[k]||0)+s[k]);
+   p.weeklyStats[state.week]={points:roundPoints(previous.points+p.last),stats:weekly};
+  }
   Object.keys(s).forEach(k=>p.stats[k]=(p.stats[k]||0)+s[k]);
   // Legacy totals may include games before box scores were recorded.
   // Never reconstruct or overwrite those points during an upgrade.
@@ -150,7 +158,7 @@ function playGame(winner){let [h,a]=matchIds();[h,a].forEach(i=>simulateTeam(sta
 function playoffWin(winner){let a=+state.playoffA,b=+state.playoffB;if(a===b)return;let loser=winner===a?b:a;state.results.push({week:state.playoffRound,home:state.teams[a].name,away:state.teams[b].name,winner:state.teams[winner].name,homePoints:0,awayPoints:0});if(state.playoffRound==="Super Bowl"){state.champion=state.teams[winner].name;state.stage="Complete";setNotice("Your Super Bowl champion is "+state.champion+"!")}else{let rounds=["Wild Card","Divisional","Conference Championship","Super Bowl"];state.playoffRound=rounds[rounds.indexOf(state.playoffRound)+1];state.playoffA=winner;state.playoffB=loser;setNotice(state.teams[winner].name+" advances! Choose the next matchup.")}save();render()}
 function newSeasonState(previous){
  const next=fresh();
- next.teams=previous.teams.map(t=>({...t,w:0,l:0,players:t.players.map(p=>({...p,points:0,last:0,stats:{...Object.fromEntries(Object.keys(p.stats||{}).map(k=>[k,0])),...freshStats()},lastStats:{}}))}));
+ next.teams=previous.teams.map(t=>({...t,w:0,l:0,players:t.players.map(p=>({...p,points:0,last:0,stats:{...Object.fromEntries(Object.keys(p.stats||{}).map(k=>[k,0])),...freshStats()},lastStats:{},weeklyStats:{}}))}));
  next.position=previous.position||"QB";
  next.editTeam=previous.editTeam??0;
  // Select 17 distinct rounds from a shuffled 31-round schedule.
@@ -182,16 +190,45 @@ function statLine(p,pos){
  if(pos==="RB")return `${s.rushYds||0} RUSH YDS · ${s.rushTD||0} RUSH TD · ${s.carries||0} CAR`;
  return `${s.rec||0} REC · ${s.recYds||0} REC YDS · ${s.recTD||0} REC TD`;
 }
+function leaderboardScope(){
+ const value=state.leaderboardWeek;
+ return Number.isInteger(value)&&value>=1&&value<=17?value:"season";
+}
+function leaderboardPlayers(pos,scope){
+ return state.teams.flatMap(t=>t.players.filter(p=>p.position===pos).flatMap(p=>{
+  if(scope==="season")return [{...p,team:t.name}];
+  const box=p.weeklyStats?.[scope];
+  return box?[{...p,team:t.name,points:box.points,stats:box.stats}]:[];
+ })).sort((a,b)=>b.points-a.points);
+}
 function leaderView(){
- let pos=state.position||"QB";
- let metric=pos==="QB"?"passYds":pos==="RB"?"rushYds":"recYds";
- let players=state.teams.flatMap(t=>t.players.filter(p=>p.position===pos).map(p=>({...p,team:t.name}))).sort((a,b)=>b.points-a.points);
- return `<div class="panel"><h2>🏆 Player Leaderboards</h2><p class="muted">Ranked by total season fantasy points. Half-PPR scoring (0.5 points per reception). ${state.scoringSynced?"Fantasy points are calculated from the displayed season stats.":"Older fantasy totals are preserved; some stats from earlier games may not be recorded. Start a new season for matching totals."}</p><div class="actions" style="grid-template-columns:repeat(4,1fr)">${positions.map(p=>`<button class="${p===pos?"":"secondary"}" data-pos="${p}">${p}</button>`).join("")}</div>${players.map((p,i)=>`<div class="rank"><span class="ranknum">#${i+1}</span><div class="rankmain"><b>${esc(p.name)}</b><small>${esc(p.team)} · #${p.number} · ${p.position}</small><small>${statLine(p,p.position)}</small></div><span style="text-align:right"><span class="points">${p.points}</span><small style="display:block">FANTASY PTS</small><small>${p.stats?.[metric]||0} YDS</small></span></div>`).join("")}</div>`;
+ const pos=state.position||"QB", scope=leaderboardScope();
+ const season=scope==="season";
+ const metric=pos==="QB"?"passYds":pos==="RB"?"rushYds":"recYds";
+ const players=leaderboardPlayers(pos,scope);
+ const available=state.teams.filter(t=>t.players.some(p=>p.position===pos)).length;
+ const played=state.results.filter(r=>r.week===scope).length;
+ const summary=season
+  ?(state.scoringSynced?"Ranked by total season fantasy points.":"Older fantasy totals are preserved; some stats from earlier games may not be recorded. Start a new season for matching totals.")
+  :`Week ${scope} · ${players.length} of ${available} players with recorded stats.`;
+ const missing=!season&&players.length>0&&players.length<available&&played>players.length/2
+  ?"Some games were played before weekly tracking was installed; their individual stats are unavailable.":"";
+ const empty=played?"No individual player stats were saved for this week before weekly tracking.":"No games recorded for this week yet.";
+ return `<div class="panel"><h2>🏆 Player Leaderboards</h2>
+ <div class="field"><label for="leaderboardWeek">STATS PERIOD</label><select id="leaderboardWeek">
+ <option value="season" ${season?"selected":""}>Season totals</option>
+ ${Array.from({length:17},(_,i)=>i+1).map(w=>`<option value="${w}" ${scope===w?"selected":""}>Week ${w}${state.stage==="Regular Season"&&state.week===w?" (current)":""}</option>`).join("")}
+ </select></div>
+ <div class="actions" style="grid-template-columns:repeat(4,1fr)">${positions.map(p=>`<button class="${p===pos?"":"secondary"}" data-pos="${p}" aria-pressed="${p===pos}">${p}</button>`).join("")}</div>
+ <p class="muted">${summary} Half-PPR scoring (0.5 points per reception).</p>
+ ${missing?`<p class="notice">${missing}</p>`:""}
+ ${players.length?players.map((p,i)=>`<div class="rank"><span class="ranknum">#${i+1}</span><div class="rankmain"><b>${esc(p.name)}</b><small>${esc(p.team)} · #${p.number} · ${p.position}</small><small>${statLine(p,p.position)}</small></div><span style="text-align:right"><span class="points">${p.points}</span><small style="display:block">FANTASY PTS</small><small>${p.stats?.[metric]||0} YDS</small></span></div>`).join(""):`<div class="empty">${empty}</div>`}
+ </div>`;
 }
 function standingsView(){return `<div class="panel"><h2>League Standings</h2>${sorted().map((t,i)=>`<div class="teamrow"><span class="muted">${i+1}.</span><div class="grow"><b>${esc(t.name)}</b><small>${t.w} wins · ${t.l} losses</small></div><span class="record">${t.w}-${t.l}</span></div>`).join("")}</div>`}
 function resultsView(){return `<div class="panel"><h2>Season Results</h2>${state.results.length? [...state.results].reverse().map(r=>`<div class="teamrow"><div class="grow"><small>${typeof r.week==="number"?"Week "+r.week:r.week}</small><b>${esc(r.winner)} wins</b><small>${esc(r.home)} vs ${esc(r.away)} · player totals ${r.homePoints}–${r.awayPoints}</small></div></div>`).join(""):'<div class="empty">No games played yet.</div>'}</div>`}
 function playoffsView(){if(state.stage==="Complete")return `<div class="panel"><h2>🏆 SUPER BOWL CHAMPION</h2><h2 style="color:var(--gold)">${esc(state.champion)}</h2><button class="gold" onclick="reset()">Start New Season</button></div>`;return `<div class="panel"><h2>🏆 ${esc(state.playoffRound)}</h2><p class="muted">Choose any two teams, then decide who advances.</p><div class="field"><label>TEAM 1</label><select id="playA">${state.teams.map(t=>`<option value="${t.id}" ${t.id===+state.playoffA?"selected":""}>${esc(t.name)}</option>`).join("")}</select></div><div class="field"><label>TEAM 2</label><select id="playB">${state.teams.filter(t=>t.id!==+state.playoffA).map(t=>`<option value="${t.id}" ${t.id===+state.playoffB?"selected":""}>${esc(t.name)}</option>`).join("")}</select></div><div class="actions"><button id="winA">🏆 ${esc(state.teams[+state.playoffA].name)} ADVANCES</button><button class="secondary" id="winB">🏆 ${esc(state.teams[+state.playoffB].name)} ADVANCES</button></div></div>`}
-function wire(){let s=document.getElementById("teamSelect");if(s)s.onchange=()=>{state.editTeam=+s.value;save();render()};let tn=document.getElementById("teamName");if(tn)tn.onchange=()=>{state.teams[state.editTeam??0].name=tn.value.trim()||"Unnamed Team";save();render()};document.querySelectorAll("[data-player-name]").forEach(el=>el.onchange=()=>{state.teams[state.editTeam??0].players[+el.dataset.playerName].name=el.value.trim()||"Unnamed Player";save()});document.querySelectorAll("[data-player-number]").forEach(el=>el.onchange=()=>{state.teams[state.editTeam??0].players[+el.dataset.playerNumber].number=Math.max(0,Math.min(99,+el.value||0));save()});let st=document.getElementById("saveTeam");if(st)st.onclick=()=>{let t=state.teams[state.editTeam??0];t.name=document.getElementById("teamName").value.trim()||"Unnamed Team";document.querySelectorAll("[data-player-name]").forEach(el=>t.players[+el.dataset.playerName].name=el.value.trim()||"Unnamed Player");document.querySelectorAll("[data-player-number]").forEach(el=>t.players[+el.dataset.playerNumber].number=Math.max(0,Math.min(99,+el.value||0)));save();setNotice("Team and player edits saved.");render()};document.querySelectorAll("[data-pos]").forEach(el=>el.onclick=()=>{state.position=el.dataset.pos;save();render()});let pa=document.getElementById("playA"),pb=document.getElementById("playB");if(pa)pa.onchange=()=>{state.playoffA=+pa.value;if(state.playoffA===state.playoffB)state.playoffB=state.teams.find(t=>t.id!==state.playoffA).id;save();render()};if(pb)pb.onchange=()=>{state.playoffB=+pb.value;save();render()};let wa=document.getElementById("winA"),wb=document.getElementById("winB");if(wa)wa.onclick=()=>playoffWin(+state.playoffA);if(wb)wb.onclick=()=>playoffWin(+state.playoffB)}
+function wire(){let period=document.getElementById("leaderboardWeek");if(period)period.onchange=()=>{state.leaderboardWeek=period.value==="season"?"season":Number(period.value);save();render()};let s=document.getElementById("teamSelect");if(s)s.onchange=()=>{state.editTeam=+s.value;save();render()};let tn=document.getElementById("teamName");if(tn)tn.onchange=()=>{state.teams[state.editTeam??0].name=tn.value.trim()||"Unnamed Team";save();render()};document.querySelectorAll("[data-player-name]").forEach(el=>el.onchange=()=>{state.teams[state.editTeam??0].players[+el.dataset.playerName].name=el.value.trim()||"Unnamed Player";save()});document.querySelectorAll("[data-player-number]").forEach(el=>el.onchange=()=>{state.teams[state.editTeam??0].players[+el.dataset.playerNumber].number=Math.max(0,Math.min(99,+el.value||0));save()});let st=document.getElementById("saveTeam");if(st)st.onclick=()=>{let t=state.teams[state.editTeam??0];t.name=document.getElementById("teamName").value.trim()||"Unnamed Team";document.querySelectorAll("[data-player-name]").forEach(el=>t.players[+el.dataset.playerName].name=el.value.trim()||"Unnamed Player");document.querySelectorAll("[data-player-number]").forEach(el=>t.players[+el.dataset.playerNumber].number=Math.max(0,Math.min(99,+el.value||0)));save();setNotice("Team and player edits saved.");render()};document.querySelectorAll("[data-pos]").forEach(el=>el.onclick=()=>{state.position=el.dataset.pos;save();render()});let pa=document.getElementById("playA"),pb=document.getElementById("playB");if(pa)pa.onchange=()=>{state.playoffA=+pa.value;if(state.playoffA===state.playoffB)state.playoffB=state.teams.find(t=>t.id!==state.playoffA).id;save();render()};if(pb)pb.onchange=()=>{state.playoffB=+pb.value;save();render()};let wa=document.getElementById("winA"),wb=document.getElementById("winB");if(wa)wa.onclick=()=>playoffWin(+state.playoffA);if(wb)wb.onclick=()=>playoffWin(+state.playoffB)}
 render();
 if ("serviceWorker" in navigator) { window.addEventListener("load", () => navigator.serviceWorker.register("./sw.js").catch(() => {})); }
 </script></body></html>
