@@ -1,0 +1,17 @@
+{
+  "name": "NFL Universe 2.0",
+  "short_name": "NFL Universe",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#070d18",
+  "theme_color": "#071321",
+  "description": "Broadcast-style American football league simulator.",
+  "icons": [
+    {
+      "src": "icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
