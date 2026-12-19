@@ -569,9 +569,28 @@ button,nav button,.scorebug,.pos,.rank .ranknum{
 #view details{margin-top:12px}
 #view summary{cursor:pointer}
 @media(max-width:360px){.dynasty-award{padding:10px;gap:7px}.dynasty-award b{font-size:14px}.dynasty-points strong{font-size:19px}}
+
+/* Broadcast final-score ticker. Two identical tracks loop left to right. */
+.score-ticker{height:40px;display:flex;align-items:stretch;position:sticky;top:0;z-index:12;background:#0a1423;color:#eef4ff;border-bottom:1px solid #34465f;font-family:var(--font-ui);overflow:hidden}
+.ticker-label{display:flex;align-items:center;flex:none;padding:0 11px;font-size:11px;font-weight:700;letter-spacing:1px;background:#d6a943;color:#101b2b;z-index:1}
+.ticker-viewport{min-width:0;flex:1;position:relative;overflow:hidden;display:flex;align-items:center}
+.ticker-track{display:flex;flex:none;width:max-content;will-change:transform;animation:ticker-ltr var(--ticker-duration,48s) linear infinite}
+.ticker-group{display:flex;flex:none;align-items:center}
+.ticker-game{display:inline-flex;align-items:center;gap:8px;font-size:13px;line-height:1;white-space:nowrap;flex:none;padding-left:15px;font-variant-numeric:tabular-nums}
+.ticker-game b{font-weight:700;color:#b7c6d8}.ticker-game b.ticker-won{color:#fff}.ticker-game strong{font-size:14px;letter-spacing:.15px;color:#f6c85f;font-weight:700}
+.ticker-game i{width:1px;height:20px;background:#34465f;margin-left:6px;display:block}
+.ticker-empty{font-size:12px;color:#b7c6d8;padding:0 12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ticker-pause{border-radius:0;border:0;border-left:1px solid #34465f;background:#0a1423;color:#b7c6d8;padding:0 10px;min-width:34px;font-size:13px;flex:none;cursor:pointer;z-index:1}
+.ticker-pause[hidden]{display:none}
+.score-ticker.paused .ticker-track{animation-play-state:paused}
+.ticker-sr{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+nav{top:40px}
+@keyframes ticker-ltr{from{transform:translateX(-50%)}to{transform:translateX(0)}}
+@media(prefers-reduced-motion:reduce){.ticker-track{animation:none;transform:none}.ticker-copy{display:none}.ticker-viewport{overflow-x:auto}.ticker-pause{display:none}}
 </style>
 </head>
 <body>
+<div class="score-ticker" id="scoreTicker" aria-label="Recent final scores"><div class="ticker-label">FINAL</div><div class="ticker-viewport" id="tickerViewport"></div><button class="ticker-pause" id="tickerPause" type="button" onclick="toggleScoreTicker()" aria-label="Pause scrolling scores" aria-pressed="false" hidden>Ⅱ</button></div>
 <header><div class="eyebrow">COMMISSIONER EDITION · 32 TEAM LEAGUE</div><h1>🏈 NFL UNIVERSE</h1><p>YOUR LEAGUE. YOUR RULES. YOUR SUPER BOWL.</p><div class="stats"><div class="stat"><small>WEEK</small><strong id="weekStat">1 / 17</strong></div><div class="stat"><small>GAMES PLAYED</small><strong id="gamesStat">0</strong></div><div class="stat"><small>TEAMS</small><strong>32</strong></div></div></header>
 <main>
 <div class="notice" id="notice" role="status">Welcome, Commissioner! Your league is ready.</div>
@@ -977,7 +996,52 @@ function commitNewSeason(){
  setNotice("Season "+state.seasonNumber+" started! Your franchise identities and rosters have been kept.");render();
 }
 function seasonControls(){return `<div class="panel"><div class="dynasty-shortcuts"><button class="secondary" onclick="go('News')">League News</button><button class="secondary" onclick="go('Awards')">Weekly Awards</button><button class="secondary" onclick="go('History')">History</button></div><div class="row"><div><h3 style="margin:0 0 5px">Season management</h3><small>Reset results, keep teams and players.</small></div><button class="secondary" onclick="reset()">Start New Season</button></div></div>`}
-function render(){document.getElementById("weekStat").textContent=state.stage==="Regular Season"?state.week+" / 17":state.stage==="Complete"?"FINAL":"PLAYOFFS";document.getElementById("gamesStat").textContent=state.results.length;document.getElementById("nav").innerHTML=tabs.map(t=>`<button class="${state.tab===t?"active":""}" data-tab="${t}">${t}</button>`).join("");document.querySelectorAll("[data-tab]").forEach(b=>b.onclick=()=>go(b.dataset.tab));let v=document.getElementById("view");if(state.tab==="Game Center")v.innerHTML=gameView();else if(state.tab==="Teams")v.innerHTML=teamsView();else if(state.tab==="Leaderboards")v.innerHTML=leaderView();else if(state.tab==="Standings")v.innerHTML=standingsView();else if(state.tab==="Results")v.innerHTML=resultsView();else if(state.tab==="News")v.innerHTML=newsView();else if(state.tab==="Awards")v.innerHTML=awardsView();else if(state.tab==="History")v.innerHTML=historyView();else if(state.tab==="Offseason")v.innerHTML=offseasonView();else v.innerHTML=playoffsView();wire()}
+const tickerAbbreviations=Object.freeze({"charlestonprivateers":"CHS","portlandsonics":"POR","torontoblues":"TOR","clevelandbarons":"CLE","louisvillestallions":"LOU","newjerseyreds":"NJR","newyorkscrapers":"NYS","oaklandiron":"OAK","saltlakecitypioneers":"SLC","sanantoniocoppers":"SAT","virginiamariners":"VIR","bostonbrowns":"BOS","carolinastorm":"CAR","columbusjackets":"CLB","floridacrocs":"FLO","indianapoachers":"IND","lasvegasknights":"LVK","memphishounds":"MEM","oklahomarebels":"OKL","orlandosurge":"ORL","washingtonpatriots":"WAS","elpasosundevils":"ELP","illinoisbulls":"ILL","milwaukeegreens":"MIL","montrealicemen":"MTL","newhampshirelumberjacks":"NHA","ohiodestroyers":"OHI","sandiegopilots":"SDG","stlouisarchers":"STL","brooklynkings":"BRK","ottawatrojans":"OTT","sacramentoexpress":"SAC"});
+let tickerPaused=false;
+function tickerAbbr(name){
+ const normalized=String(name||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"");
+ const key=normalized.toLowerCase().replace(/[^a-z0-9]/g,"");
+ if(Object.prototype.hasOwnProperty.call(tickerAbbreviations,key))return tickerAbbreviations[key];
+ const parts=normalized.toUpperCase().match(/[A-Z0-9]+/g)||[];
+ if(!parts.length)return "???";
+ return (parts.length>2?parts.slice(0,-1).map(p=>p[0]).join("")+parts[0].slice(1):parts[0]).slice(0,3);
+}
+function recentTickerGames(){
+ return (state.results||[]).filter(r=>Number.isFinite(r.homeScore)&&Number.isFinite(r.awayScore)).slice(-16).reverse();
+}
+function tickerMarkup(games){
+ if(!games.length)return '<span class="ticker-empty">Final scores will appear here after each game.</span>';
+ // Repeat short lists so the continuous loop remains filled even early in the season.
+ const repeated=Array.from({length:games.length*Math.max(1,Math.ceil(8/games.length))},(_,i)=>games[i%games.length]);
+ const items=repeated.map(r=>{
+  const h=tickerAbbr(r.home),a=tickerAbbr(r.away);
+  const hw=r.homeScore>r.awayScore;
+  return `<span class="ticker-game" title="${esc(r.home)} ${r.homeScore}–${r.awayScore} ${esc(r.away)}"><b class="${hw?"ticker-won":""}">${esc(h)}</b><strong>${r.homeScore}–${r.awayScore}</strong><b class="${!hw?"ticker-won":""}">${esc(a)}</b><i></i></span>`;
+ }).join("");
+ const accessible=games.map(r=>`${esc(r.home)} ${r.homeScore}, ${esc(r.away)} ${r.awayScore}.`).join(" ");
+ return `<span class="ticker-sr">${accessible}</span><div class="ticker-track" aria-hidden="true" style="--ticker-duration:${repeated.length*4.0}s"><div class="ticker-group">${items}</div><div class="ticker-group ticker-copy">${items}</div></div>`;
+}
+function updateTickerPause(){
+ const root=document.getElementById("scoreTicker"),button=document.getElementById("tickerPause");
+ if(!root||!button)return;
+ root.classList.toggle("paused",tickerPaused);
+ button.textContent=tickerPaused?"▶":"Ⅱ";
+ button.setAttribute("aria-label",tickerPaused?"Resume scrolling scores":"Pause scrolling scores");
+ button.setAttribute("aria-pressed",String(tickerPaused));
+}
+function toggleScoreTicker(){tickerPaused=!tickerPaused;updateTickerPause()}
+function renderScoreTicker(){
+ const viewport=document.getElementById("tickerViewport"),button=document.getElementById("tickerPause");
+ if(!viewport||!button)return;
+ const games=recentTickerGames();
+ const signature=JSON.stringify(games.map(r=>[r.home,r.away,r.homeScore,r.awayScore]));
+ if(viewport.dataset.signature!==signature){
+  viewport.dataset.signature=signature;viewport.innerHTML=tickerMarkup(games);
+ }
+ button.hidden=!games.length;updateTickerPause();
+}
+
+function render(){renderScoreTicker();document.getElementById("weekStat").textContent=state.stage==="Regular Season"?state.week+" / 17":state.stage==="Complete"?"FINAL":"PLAYOFFS";document.getElementById("gamesStat").textContent=state.results.length;document.getElementById("nav").innerHTML=tabs.map(t=>`<button class="${state.tab===t?"active":""}" data-tab="${t}">${t}</button>`).join("");document.querySelectorAll("[data-tab]").forEach(b=>b.onclick=()=>go(b.dataset.tab));let v=document.getElementById("view");if(state.tab==="Game Center")v.innerHTML=gameView();else if(state.tab==="Teams")v.innerHTML=teamsView();else if(state.tab==="Leaderboards")v.innerHTML=leaderView();else if(state.tab==="Standings")v.innerHTML=standingsView();else if(state.tab==="Results")v.innerHTML=resultsView();else if(state.tab==="News")v.innerHTML=newsView();else if(state.tab==="Awards")v.innerHTML=awardsView();else if(state.tab==="History")v.innerHTML=historyView();else if(state.tab==="Offseason")v.innerHTML=offseasonView();else v.innerHTML=playoffsView();wire()}
 function gameView(){if(state.stage!=="Regular Season")return `<div class="panel"><h2>🏆 ${esc(state.stage)}</h2><p class="muted">${state.stage==="Complete"?"Season champion:":"Postseason mode is ready."}</p>${state.stage==="Complete"?`<h2>${esc(state.champion)}</h2><button class="gold" onclick="reset()">Open Offseason</button>`:`<button onclick="go('Playoffs')">Open Playoff Center</button>`}</div>${state.stage==="Complete"?"":seasonControls()}`;let [h,a]=matchIds(),home=state.teams[h],away=state.teams[a];return `<div class="panel"><div class="row"><div><div class="section-kicker">Sunday broadcast · Regular season</div><h2>WEEK ${state.week}</h2></div><span class="pill">MATCHUP ${state.game+1} / 16</span></div><div class="scorebug"><span>${esc(away.name)}</span><span class="clock">PRE-GAME</span><span>${esc(home.name)}</span></div><div class="match"><div class="team-versus team-skin" style="${teamStyle(home)}"><div class="teamname">${esc(home.name)}</div><small>HOME</small></div><div class="vs">VS</div><div class="team-versus team-skin" style="${teamStyle(away)}"><div class="teamname">${esc(away.name)}</div><small>AWAY</small></div></div><div class="broadcast-field" style="--home-a:${teamColors(home)[0]};--home-b:${teamColors(home)[1]};--away-a:${teamColors(away)[0]};--away-b:${teamColors(away)[1]}"><div class="field-hash"><span>10</span><span>20</span><span>30</span><span>40</span><span>50</span><span>40</span><span>30</span><span>20</span><span>10</span></div><i class="field-player home" style="left:22%;top:55%"></i><i class="field-player home" style="left:31%;top:38%"></i><i class="field-player home" style="left:39%;top:63%"></i><i class="field-player home" style="left:46%;top:43%"></i><i class="field-player home" style="left:56%;top:58%"></i><i class="field-player away" style="left:29%;top:24%"></i><i class="field-player away" style="left:39%;top:30%"></i><i class="field-player away" style="left:50%;top:23%"></i><i class="field-player away" style="left:61%;top:31%"></i><i class="field-player away" style="left:70%;top:25%"></i><i class="field-ball"></i><div class="field-overlay"><span>🏈 3D FIELD VIEW</span><span>READY FOR KICKOFF</span></div></div><p class="muted">Commissioner mode: choose the winner or let the game decide at random. The simulation generates connected box scores based on the chosen outcome. Winning teams tend to score more, but losing players can still have big fantasy games.</p><div class="actions"><button onclick="playGame(${h})">🏆 ${esc(home.name)} WINS</button><button class="secondary" onclick="playGame(${a})">🏆 ${esc(away.name)} WINS</button><button class="gold random-winner" onclick="randomRegularWinner()">🎲 RANDOM WINNER</button></div></div>${seasonControls()}<div class="panel"><div class="section-kicker">Around the league</div><h3>Latest player performances</h3>${latestStats()}</div>`}
 function latestStats(){let played=state.teams.filter(t=>t.players.some(p=>Object.keys(p.lastStats||{}).length>0||p.last!==0));if(!played.length)return '<div class="empty">No games played yet.</div>';return played.map(t=>t.players.map(p=>`<div class="team-skin" style="padding:11px;border-radius:10px;margin:7px 0;${teamStyle(t)}"><div class="row"><span><b>${esc(p.name)}</b><small> · ${p.position} · ${esc(t.name)}</small></span><b style="white-space:nowrap">${p.last} pts</b></div><small>${statLine({stats:p.lastStats},p.position)}</small></div>`).join("")).join("")}
 function teamsView(){let id=+(state.editTeam??0),t=state.teams[id];return `<div class="panel"><h2>Team & Player Editor</h2><div class="field"><label>SELECT FRANCHISE</label><select id="teamSelect">${state.teams.map(x=>`<option value="${x.id}" ${x.id===id?"selected":""}>${esc(x.name)}</option>`).join("")}</select></div><div class="field"><label>TEAM NAME</label><input id="teamName" value="${esc(t.name)}"></div><div class="row"><span class="pill">${t.w} WINS</span><span class="pill">${t.l} LOSSES</span></div>${teamColorEditor(t)}<h3 style="margin-top:18px">Starting lineup</h3>${t.players.map((p,j)=>`<div class="player team-skin" style="${teamStyle(t)}"><span class="pos">${p.position}</span><input aria-label="${p.position} player name" data-player-name="${j}" value="${esc(p.name)}"><input aria-label="Jersey number" type="number" min="0" max="99" data-player-number="${j}" value="${p.number}"></div><div class="row muted" style="font-size:12px;margin:0 2px 10px"><span>Season: ${p.points} pts</span><span>Last game: ${p.last} pts</span></div>`).join("")}<button class="gold" id="saveTeam">Save team edits</button></div>`}
