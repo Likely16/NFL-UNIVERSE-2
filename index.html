@@ -46,6 +46,22 @@ button.gold{background:linear-gradient(120deg,#f7d777,#c9942e);box-shadow:0 4px 
 .scorebug .clock{color:#f6c85f;font-variant-numeric:tabular-nums}
 .section-kicker{font-size:10px;color:#f6c85f;font-weight:900;letter-spacing:1.5px;text-transform:uppercase}
 @media(min-width:600px){.broadcast-field{height:270px}.field-player{width:16px;height:16px}}
+/* Postseason bracket */
+.bracket-rounds{display:grid;gap:12px;grid-template-columns:1fr}
+.bracket-round{min-width:0}
+.bracket-match{background:var(--panel2);border:1px solid var(--line);border-radius:9px;padding:9px;margin:8px 0}
+.bracket-team{display:flex;align-items:center;gap:8px;min-width:0;padding:8px 5px}
+.bracket-team+.bracket-team{border-top:1px solid var(--line)}
+.bracket-team .seed{color:var(--gold);font-weight:900;width:24px;flex:none;font-size:12px}
+.bracket-team b{flex:1;min-width:0;overflow-wrap:anywhere}
+.bracket-team small{flex:none;font-variant-numeric:tabular-nums}
+.bracket-team.winner{background:#183e35;border-radius:6px;color:#d0f9eb}
+.bracket-team.eliminated{opacity:.62}
+.bracket-team button{font-size:11px;padding:8px;flex:none}
+.seed-list{display:grid;gap:4px;margin:12px 0 18px}
+.bracket-pending{border:1px dashed var(--line);padding:16px 10px;border-radius:8px;color:var(--muted);font-size:12px;margin:8px 0;text-align:center}
+.bracket-status{font-size:11px;color:var(--muted);font-weight:700;margin:0 0 4px}
+@media(min-width:760px){.bracket-rounds{grid-template-columns:repeat(3,minmax(0,1fr));align-items:start}.bracket-team{flex-wrap:wrap}.bracket-team button{width:100%}}
 </style>
 
 </head>
@@ -111,7 +127,9 @@ function currentMatch(){
  return round[Math.min(state.game||0,15)];
 }
 
-migrateSave(); if(!state.schedule && state.stage==="Regular Season") buildFutureSchedule(); save();
+migrateSave(); if(!state.schedule && state.stage==="Regular Season") buildFutureSchedule();
+if(state.stage==="Playoffs"&&!state.bracket&&!state.results.some(r=>typeof r.week!=="number")&&state.playoffRound==="Wild Card")state.bracket=makeBracket();
+save();
 function esc(s){return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
 function setNotice(s){document.getElementById("notice").textContent=s}
 const tabs=["Game Center","Teams","Leaderboards","Standings","Results","Playoffs"];
@@ -213,8 +231,84 @@ function simulateTeam(team){
   p.points=state.scoringSynced?fantasyPoints(p.stats,p.position):roundPoints(p.points+p.last);
  });
 }
-function playGame(winner){let [h,a]=matchIds();[h,a].forEach(i=>simulateTeam(state.teams[i]));[h,a].forEach(i=>{if(i===winner)state.teams[i].w++;else state.teams[i].l++});let hp=state.teams[h].players.reduce((s,p)=>s+p.last,0),ap=state.teams[a].players.reduce((s,p)=>s+p.last,0);state.results.push({week:state.week,home:state.teams[h].name,away:state.teams[a].name,winner:state.teams[winner].name,homePoints:roundPoints(hp),awayPoints:roundPoints(ap)});if(state.game===15){if(state.week===17){state.stage="Playoffs";state.tab="Playoffs";state.playoffRound="Wild Card";setNotice("Regular season complete! Set your playoff matchups.")}else{state.week++;state.game=0;setNotice("Week complete! Player points awarded. Week "+state.week+" is ready.")}}else{state.game++;setNotice(state.teams[winner].name+" wins! Correlated box-score stats and fantasy points have been added.")}save();render()}
-function playoffWin(winner){let a=+state.playoffA,b=+state.playoffB;if(a===b)return;let loser=winner===a?b:a;state.results.push({week:state.playoffRound,home:state.teams[a].name,away:state.teams[b].name,winner:state.teams[winner].name,homePoints:0,awayPoints:0});if(state.playoffRound==="Super Bowl"){state.champion=state.teams[winner].name;state.stage="Complete";setNotice("Your Super Bowl champion is "+state.champion+"!")}else{let rounds=["Wild Card","Divisional","Conference Championship","Super Bowl"];state.playoffRound=rounds[rounds.indexOf(state.playoffRound)+1];state.playoffA=winner;state.playoffB=loser;setNotice(state.teams[winner].name+" advances! Choose the next matchup.")}save();render()}
+function playGame(winner){let [h,a]=matchIds();[h,a].forEach(i=>simulateTeam(state.teams[i]));[h,a].forEach(i=>{if(i===winner)state.teams[i].w++;else state.teams[i].l++});let hp=state.teams[h].players.reduce((s,p)=>s+p.last,0),ap=state.teams[a].players.reduce((s,p)=>s+p.last,0);state.results.push({week:state.week,home:state.teams[h].name,away:state.teams[a].name,winner:state.teams[winner].name,homePoints:roundPoints(hp),awayPoints:roundPoints(ap)});if(state.game===15){if(state.week===17){state.stage="Playoffs";state.tab="Playoffs";state.playoffRound="Wild Card";state.bracket=makeBracket();setNotice("Regular season complete! Your seeded playoff bracket is ready.")}else{state.week++;state.game=0;setNotice("Week complete! Player points awarded. Week "+state.week+" is ready.")}}else{state.game++;setNotice(state.teams[winner].name+" wins! Correlated box-score stats and fantasy points have been added.")}save();render()}
+function playoffWin(winner){if(state.stage!=="Playoffs"||state.bracket)return;let a=+state.playoffA,b=+state.playoffB;if(a===b)return;let loser=winner===a?b:a;state.results.push({week:state.playoffRound,home:state.teams[a].name,away:state.teams[b].name,winner:state.teams[winner].name,homePoints:0,awayPoints:0});if(state.playoffRound==="Super Bowl"){state.champion=state.teams[winner].name;state.stage="Complete";setNotice("Your Super Bowl champion is "+state.champion+"!")}else{let rounds=["Wild Card","Divisional","Conference Championship","Super Bowl"];state.playoffRound=rounds[rounds.indexOf(state.playoffRound)+1];state.playoffA=winner;state.playoffB=loser;setNotice(state.teams[winner].name+" advances! Choose the next matchup.")}save();render()}
+// Original franchise slots determine conferences and divisions even after renaming.
+function leagueGroups(){return {
+ AFC:{East:[3,19,21,24],North:[2,6,7,26],South:[12,13,14,30],West:[9,15,16,17]},
+ NFC:{East:[8,23,25,31],North:[5,10,11,20],South:[1,4,22,29],West:[0,18,27,28]}
+}}
+function rankTeams(ids){
+ const total=id=>state.teams[id].players.reduce((n,p)=>n+(Number(p.points)||0),0);
+ return [...ids].sort((a,b)=>state.teams[b].w-state.teams[a].w||state.teams[a].l-state.teams[b].l||total(b)-total(a)||a-b);
+}
+function conferenceSeeds(conf){
+ const divisions=leagueGroups()[conf];
+ const winners=rankTeams(Object.values(divisions).map(ids=>rankTeams(ids)[0]));
+ const wildcards=rankTeams(Object.values(divisions).flat().filter(id=>!winners.includes(id))).slice(0,3);
+ return [...winners,...wildcards].map((id,i)=>({id,seed:i+1,division:Object.keys(divisions).find(d=>divisions[d].includes(id)),divisionWinner:i<4}));
+}
+function playoffRounds(){return ["Wild Card","Divisional","Conference Championship","Super Bowl"]}
+function newBracketGame(conf,round,index,a,b){return {id:conf+"-"+round+"-"+index,conf,round,a,b,winner:null}}
+function makeBracket(){
+ const seeds={AFC:conferenceSeeds("AFC"),NFC:conferenceSeeds("NFC")};
+ const games=[];
+ for(const conf of ["AFC","NFC"]){
+  const x=seeds[conf].map(t=>t.id);
+  [[1,6],[2,5],[3,4]].forEach(([a,b],i)=>games.push(newBracketGame(conf,0,i,x[a],x[b])));
+ }
+ return {seeds,games,round:0,champion:null};
+}
+function seedOf(bracket,id){
+ return [...bracket.seeds.AFC,...bracket.seeds.NFC].find(t=>t.id===id)?.seed??0;
+}
+function bracketAdvance(b){
+ const completed=b.games.filter(g=>g.round===b.round);
+ if(!completed.length||completed.some(g=>g.winner===null))return;
+ if(b.round===3){
+  b.champion=completed[0].winner;
+  state.champion=state.teams[b.champion].name;
+  state.stage="Complete";
+  setNotice("Your Super Bowl champion is "+state.champion+"!");
+  return;
+ }
+ const next=b.round+1;
+ if(b.round===0){
+  for(const conf of ["AFC","NFC"]){
+   const surviving=[b.seeds[conf][0].id,...completed.filter(g=>g.conf===conf).map(g=>g.winner)].sort((a,b2)=>seedOf(b,a)-seedOf(b,b2));
+   b.games.push(newBracketGame(conf,next,0,surviving[0],surviving[3]),newBracketGame(conf,next,1,surviving[1],surviving[2]));
+  }
+ }else if(b.round===1){
+  for(const conf of ["AFC","NFC"]){
+   const surviving=completed.filter(g=>g.conf===conf).map(g=>g.winner).sort((a,b2)=>seedOf(b,a)-seedOf(b,b2));
+   b.games.push(newBracketGame(conf,next,0,surviving[0],surviving[1]));
+  }
+ }else{
+  b.games.push(newBracketGame("Super Bowl",next,0,completed.find(g=>g.conf==="AFC").winner,completed.find(g=>g.conf==="NFC").winner));
+ }
+ b.round=next;
+ state.playoffRound=playoffRounds()[next];
+ setNotice(state.playoffRound+" matchups are ready!");
+}
+function chooseBracketWinner(gameId,winner){
+ const b=state.bracket;
+ if(state.stage!=="Playoffs"||!b)return;
+ const g=b.games.find(g=>g.id===gameId);
+ if(!g||g.round!==b.round||g.winner!==null||![g.a,g.b].includes(winner))return;
+ g.winner=winner;
+ state.results.push({week:playoffRounds()[g.round],conference:g.conf,home:state.teams[g.a].name,away:state.teams[g.b].name,winner:state.teams[winner].name,homePoints:0,awayPoints:0});
+ setNotice(state.teams[winner].name+" advances!");
+ bracketAdvance(b);save();render();
+}
+function restartSeededPlayoffs(){
+ if(state.stage!=="Playoffs"&&state.stage!=="Complete")return;
+ if(state.bracket)return;
+ if(!confirm("Replace the old manual playoffs with a seeded bracket? Only previous playoff results will be removed. Regular-season results, player stats and teams will stay."))return;
+ const next={...state,stage:"Playoffs",tab:"Playoffs",champion:"",playoffRound:"Wild Card",results:state.results.filter(r=>typeof r.week==="number"),bracket:makeBracket()};
+ try{localStorage.setItem("nflUniversePreviousPlayoffs",JSON.stringify(state));localStorage.setItem("nflUniverseSave",JSON.stringify(next))}
+ catch(e){setNotice("Could not save the new bracket. Your original playoffs are unchanged.");return}
+ state=next;setNotice("Seeded playoff bracket is ready!");render();
+}
 function newSeasonState(previous){
  const next=fresh();
  next.teams=previous.teams.map(t=>({...t,w:0,l:0,players:t.players.map(p=>({...p,points:0,last:0,stats:{...Object.fromEntries(Object.keys(p.stats||{}).map(k=>[k,0])),...freshStats()},lastStats:{},weeklyStats:{}}))}));
@@ -285,8 +379,30 @@ function leaderView(){
  </div>`;
 }
 function standingsView(){return `<div class="panel"><h2>League Standings</h2>${sorted().map((t,i)=>`<div class="teamrow"><span class="muted">${i+1}.</span><div class="grow"><b>${esc(t.name)}</b><small>${t.w} wins · ${t.l} losses</small></div><span class="record">${t.w}-${t.l}</span></div>`).join("")}</div>`}
-function resultsView(){return `<div class="panel"><h2>Season Results</h2>${state.results.length? [...state.results].reverse().map(r=>`<div class="teamrow"><div class="grow"><small>${typeof r.week==="number"?"Week "+r.week:r.week}</small><b>${esc(r.winner)} wins</b><small>${esc(r.home)} vs ${esc(r.away)} · player totals ${r.homePoints}–${r.awayPoints}</small></div></div>`).join(""):'<div class="empty">No games played yet.</div>'}</div>`}
-function playoffsView(){if(state.stage==="Complete")return `<div class="panel"><h2>🏆 SUPER BOWL CHAMPION</h2><h2 style="color:var(--gold)">${esc(state.champion)}</h2><button class="gold" onclick="reset()">Start New Season</button></div>`;return `<div class="panel"><h2>🏆 ${esc(state.playoffRound)}</h2><p class="muted">Choose any two teams, then decide who advances.</p><div class="field"><label>TEAM 1</label><select id="playA">${state.teams.map(t=>`<option value="${t.id}" ${t.id===+state.playoffA?"selected":""}>${esc(t.name)}</option>`).join("")}</select></div><div class="field"><label>TEAM 2</label><select id="playB">${state.teams.filter(t=>t.id!==+state.playoffA).map(t=>`<option value="${t.id}" ${t.id===+state.playoffB?"selected":""}>${esc(t.name)}</option>`).join("")}</select></div><div class="actions"><button id="winA">🏆 ${esc(state.teams[+state.playoffA].name)} ADVANCES</button><button class="secondary" id="winB">🏆 ${esc(state.teams[+state.playoffB].name)} ADVANCES</button></div></div>`}
+function resultsView(){return `<div class="panel"><h2>Season Results</h2>${state.results.length? [...state.results].reverse().map(r=>`<div class="teamrow"><div class="grow"><small>${typeof r.week==="number"?"Week "+r.week:r.week}</small><b>${esc(r.winner)} wins</b><small>${esc(r.home)} vs ${esc(r.away)}${typeof r.week==="number"?` · player totals ${r.homePoints}–${r.awayPoints}`:""}</small></div></div>`).join(""):'<div class="empty">No games played yet.</div>'}</div>`}
+function bracketTeam(b,id,g,active){
+ const t=state.teams[id], seed=seedOf(b,id);
+ const cls=g&&g.winner!==null?(g.winner===id?" winner":" eliminated"):"";
+ return `<div class="bracket-team${cls}"><span class="seed">#${seed}</span><b>${esc(t.name)}</b><small>${t.w}-${t.l}</small>${active?`<button class="gold" onclick="chooseBracketWinner('${g.id}',${id})" aria-label="Choose ${esc(t.name)} to win">WINS</button>`:(g&&g.winner===id?'<span class="pill">WON</span>':"")}</div>`;
+}
+function bracketMatch(b,g,projected){
+ const active=!projected&&state.stage==="Playoffs"&&g.round===b.round&&g.winner===null;
+ return `<div class="bracket-match"><div class="bracket-status">${g.winner!==null?"FINAL":active?"CHOOSE WINNER":projected?"PROJECTED":"UPCOMING"}</div>${bracketTeam(b,g.a,g,active)}${bracketTeam(b,g.b,g,active)}</div>`;
+}
+function conferenceBracket(b,conf,projected){
+ return `<div class="panel"><h2>${conf} Playoffs</h2><div class="seed-list">${b.seeds[conf].map(t=>`<div class="row" style="font-size:12px"><span><b style="color:var(--gold)">#${t.seed}</b> ${esc(state.teams[t.id].name)} · ${state.teams[t.id].w}-${state.teams[t.id].l}</span><span class="pill">${t.seed===1?"BYE":t.divisionWinner?t.division.toUpperCase()+" WINNER":"WILD CARD"}</span></div>`).join("")}</div><div class="bracket-rounds">${playoffRounds().slice(0,3).map((label,round)=>{const games=b.games.filter(g=>g.conf===conf&&g.round===round);return `<section class="bracket-round"><h3>${label}</h3>${round===0?`<div class="bracket-match"><div class="bracket-status">FIRST ROUND BYE</div>${bracketTeam(b,b.seeds[conf][0].id,null,false)}</div>`:""}${games.length?games.map(g=>bracketMatch(b,g,projected)).join(""):`<div class="bracket-pending">${round===1?"Awaiting Wild Card winners (reseeded)":"Awaiting Divisional winners"}</div>`}</section>`}).join("")}</div></div>`;
+}
+function playoffsView(){
+ const projected=state.stage==="Regular Season";
+ if(!projected&&!state.bracket){
+  return `<div class="notice"><b>Previous manual playoffs preserved.</b><p class="muted">You can finish them as before, or replace only the postseason with a bracket seeded from your regular-season results.</p><button class="secondary" onclick="restartSeededPlayoffs()">Start seeded playoffs</button></div>${legacyPlayoffsView()}`;
+ }
+ const b=projected?makeBracket():state.bracket;
+ const final=b.games.find(g=>g.round===3);
+ const completed=b.games.filter(g=>g.winner!==null).length;
+ return `<div class="panel"><div class="section-kicker">${projected?"Playoff picture":state.stage==="Complete"?"Season complete":playoffRounds()[b.round]}</div><h2>${projected?"Projected Playoff Bracket":"🏆 Playoff Bracket"}</h2><p class="muted">${projected?"Seeds update as you play the regular season. The bracket locks after Week 17.":state.stage==="Complete"?"Super Bowl decided!":completed+" / 13 games completed. Choose the winners to advance."}</p><small>Seven teams per conference: four division winners and three wild cards. Seeds use win-loss record, then season fantasy points, then original franchise slot. Divisional round reseeds; conferences follow original team slots.</small>${state.stage==="Complete"?`<h2 style="margin-top:16px;color:var(--gold)">🏆 ${esc(state.teams[b.champion].name)}</h2><button class="gold" onclick="reset()">Start New Season</button>`:""}</div>${conferenceBracket(b,"AFC",projected)}${conferenceBracket(b,"NFC",projected)}<div class="panel"><h2>🏆 Super Bowl</h2>${final?bracketMatch(b,final,projected):'<div class="bracket-pending">AFC champion vs NFC champion</div>'}</div>`;
+}
+function legacyPlayoffsView(){if(state.stage==="Complete")return `<div class="panel"><h2>🏆 SUPER BOWL CHAMPION</h2><h2 style="color:var(--gold)">${esc(state.champion)}</h2><button class="gold" onclick="reset()">Start New Season</button></div>`;return `<div class="panel"><h2>🏆 ${esc(state.playoffRound)}</h2><p class="muted">Choose any two teams, then decide who advances.</p><div class="field"><label>TEAM 1</label><select id="playA">${state.teams.map(t=>`<option value="${t.id}" ${t.id===+state.playoffA?"selected":""}>${esc(t.name)}</option>`).join("")}</select></div><div class="field"><label>TEAM 2</label><select id="playB">${state.teams.filter(t=>t.id!==+state.playoffA).map(t=>`<option value="${t.id}" ${t.id===+state.playoffB?"selected":""}>${esc(t.name)}</option>`).join("")}</select></div><div class="actions"><button id="winA">🏆 ${esc(state.teams[+state.playoffA].name)} ADVANCES</button><button class="secondary" id="winB">🏆 ${esc(state.teams[+state.playoffB].name)} ADVANCES</button></div></div>`}
 function wire(){let period=document.getElementById("leaderboardWeek");if(period)period.onchange=()=>{state.leaderboardWeek=period.value==="season"?"season":Number(period.value);save();render()};let s=document.getElementById("teamSelect");if(s)s.onchange=()=>{state.editTeam=+s.value;save();render()};let tn=document.getElementById("teamName");if(tn)tn.onchange=()=>{state.teams[state.editTeam??0].name=tn.value.trim()||"Unnamed Team";save();render()};document.querySelectorAll("[data-player-name]").forEach(el=>el.onchange=()=>{state.teams[state.editTeam??0].players[+el.dataset.playerName].name=el.value.trim()||"Unnamed Player";save()});document.querySelectorAll("[data-player-number]").forEach(el=>el.onchange=()=>{state.teams[state.editTeam??0].players[+el.dataset.playerNumber].number=Math.max(0,Math.min(99,+el.value||0));save()});let st=document.getElementById("saveTeam");if(st)st.onclick=()=>{let t=state.teams[state.editTeam??0];t.name=document.getElementById("teamName").value.trim()||"Unnamed Team";document.querySelectorAll("[data-player-name]").forEach(el=>t.players[+el.dataset.playerName].name=el.value.trim()||"Unnamed Player");document.querySelectorAll("[data-player-number]").forEach(el=>t.players[+el.dataset.playerNumber].number=Math.max(0,Math.min(99,+el.value||0)));save();setNotice("Team and player edits saved.");render()};document.querySelectorAll("[data-pos]").forEach(el=>el.onclick=()=>{state.position=el.dataset.pos;save();render()});let pa=document.getElementById("playA"),pb=document.getElementById("playB");if(pa)pa.onchange=()=>{state.playoffA=+pa.value;if(state.playoffA===state.playoffB)state.playoffB=state.teams.find(t=>t.id!==state.playoffA).id;save();render()};if(pb)pb.onchange=()=>{state.playoffB=+pb.value;save();render()};let wa=document.getElementById("winA"),wb=document.getElementById("winB");if(wa)wa.onclick=()=>playoffWin(+state.playoffA);if(wb)wb.onclick=()=>playoffWin(+state.playoffB)}
 render();
 if ("serviceWorker" in navigator) { window.addEventListener("load", () => navigator.serviceWorker.register("./sw.js").catch(() => {})); }
