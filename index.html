@@ -532,6 +532,11 @@ button,nav button,.scorebug,.pos,.rank .ranknum{
 .team-preview.team-skin::before{width:min(45%,150px)}
 .player.team-skin::before{width:min(45%,145px);opacity:.20}
 @media(max-width:360px){.rank.team-skin::before{width:53%;opacity:.23}}
+
+/* Standings: keep the team name and its record on separate lines. */
+.standings-team .grow{display:flex;flex-direction:column;gap:4px;min-width:0}
+.standings-team .grow b,.standings-team .grow small{display:block;white-space:normal;overflow-wrap:anywhere}
+.standings-team .grow small{font-size:12px;line-height:1.4}
 </style>
 </head>
 <body>
@@ -967,7 +972,7 @@ function leaderView(){
  ${players.length?players.map((p,i)=>`<div class="rank team-skin" style="${teamStyle(state.teams[p.teamId])}"><span class="ranknum">#${i+1}</span><div class="rankmain"><b>${esc(p.name)}</b><small>${esc(p.team)} · #${p.number} · ${p.position}${postseason&&p.playoffGames?" · "+p.playoffGames+" GP":""}</small><small>${statLine(p,p.position)}</small></div><div class="rank-score"><span class="points">${p.points}</span><small>FANTASY PTS</small><small>${p.stats?.[metric]||0} YDS</small></div></div>`).join(""):`<div class="empty">${empty}</div>`}
  </div>`;
 }
-function standingsView(){return `<div class="panel"><h2>League Standings</h2>${sorted().map((t,i)=>`<div class="teamrow team-skin" style="${teamStyle(t)}"><span class="muted">${i+1}.</span><div class="grow"><b>${esc(t.name)}</b><small>${t.w} wins · ${t.l} losses</small></div><span class="record">${t.w}-${t.l}</span></div>`).join("")}</div>`}
+function standingsView(){return `<div class="panel"><h2>League Standings</h2>${sorted().map((t,i)=>`<div class="teamrow team-skin standings-team" style="${teamStyle(t)}"><span class="muted">${i+1}.</span><div class="grow"><b>${esc(t.name)}</b><small>${t.w} ${t.w===1?"win":"wins"} · ${t.l} ${t.l===1?"loss":"losses"}</small></div><span class="record">${t.w}-${t.l}</span></div>`).join("")}</div>`}
 function resultsView(){return `<div class="panel"><h2>Season Results</h2>${state.results.length? [...state.results].reverse().map(r=>`<div class="teamrow"><div class="grow"><small>${typeof r.week==="number"?"Week "+r.week:r.week}</small><b>${esc(r.winner)} wins</b><small>${esc(r.home)} vs ${esc(r.away)}${Number.isFinite(r.homeScore)&&Number.isFinite(r.awayScore)?` · final ${r.homeScore}–${r.awayScore}`:""}${typeof r.week==="number"||r.boxScoreRecorded?` · ${r.fantasyScoring==="half-ppr"?"original half-PPR":"full-PPR"} fantasy totals ${r.homePoints}–${r.awayPoints}`:""}</small></div></div>`).join(""):'<div class="empty">No games played yet.</div>'}</div>`}
 function bracketTeam(b,id,g,active){
  const t=state.teams[id], seed=seedOf(b,id);

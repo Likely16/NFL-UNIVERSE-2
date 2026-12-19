@@ -1,4 +1,4 @@
-const CACHE = "nfl-universe-v2-3-0-right-watermarks";
+const CACHE = "nfl-universe-v2-3-1-standings-record";
 const FILES = ["./", "./index.html", "./manifest.webmanifest", "./icon.svg"];
 self.addEventListener("install", event => {
   event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(FILES)).then(() => self.skipWaiting()));
