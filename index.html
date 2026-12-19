@@ -420,6 +420,23 @@ input,select{font-size:16px;font-weight:400}
 .pill{font-size:11px;letter-spacing:.3px}
 @media(max-width:360px){header h1{font-size:24px}.rankmain b,.teamrow b,.bracket-team b{font-size:14px}.rank-score .points{font-size:19px}.rank-score{min-width:53px}.rank .ranknum{font-size:12px;width:23px}.rankmain small{font-size:11px}}
 @media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important}}
+
+/* Slightly stronger display type, with larger leaderboard names. */
+header h1,h2,h3,.teamname,.team-versus .teamname,.teamrow b,.bracket-team b,.team-preview b,.stat strong,.rank-score .points,.points,.teamrow .record{
+ -webkit-text-stroke:.28px currentColor;
+}
+button,nav button,.scorebug,.pos,.rank .ranknum{
+ -webkit-text-stroke:.14px currentColor;
+}
+.rankmain b{
+ font-size:18px;
+ font-weight:700;
+ -webkit-text-stroke:.38px currentColor;
+ letter-spacing:-.15px;
+ line-height:1.24;
+}
+@media(max-width:360px){.rankmain b{font-size:16px}}
+
 </style>
 </head>
 <body>
