@@ -540,6 +540,35 @@ button,nav button,.scorebug,.pos,.rank .ranknum{
 
 .actions .random-winner{grid-column:1/-1}
 .bracket-random{width:100%;margin-top:5px;font-size:11px;padding:9px 6px;line-height:1.3}
+
+/* Dynasty pages use the existing typography, gold accents and custom team skins. */
+.dynasty-shortcuts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-bottom:14px}
+.dynasty-shortcuts button{font-size:11px;padding:10px 5px}
+.dynasty-award{display:flex;align-items:center;gap:12px;margin:8px 0;padding:13px;border-radius:12px;background:var(--panel2);border:1px solid var(--line)}
+.dynasty-award.team-skin{background:linear-gradient(110deg,var(--team-bg-a),var(--team-bg-b));border-color:var(--team-a)}
+.dynasty-award .grow{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}
+.dynasty-award b{font-size:16px;line-height:1.3;overflow-wrap:anywhere;text-transform:uppercase}
+.dynasty-award small{font-size:11px;overflow-wrap:anywhere}
+.dynasty-points{flex:none;text-align:right;min-width:57px}
+.dynasty-points strong{display:block;font-size:22px;line-height:1.2;font-variant-numeric:tabular-nums}
+.dynasty-points small{display:block;font-size:10px}
+.dynasty-story{margin:10px 0;padding:13px 12px;border:1px solid var(--line);border-radius:10px;background:var(--panel2)}
+.dynasty-story h3{font-size:17px;margin:5px 0;overflow-wrap:anywhere}
+.dynasty-story p{font-size:13px;margin:5px 0 0;line-height:1.45;overflow-wrap:anywhere}
+.dynasty-archive{background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:12px;margin:10px 0}
+.dynasty-archive summary{font-weight:700;cursor:pointer;overflow-wrap:anywhere}
+.dynasty-archive-body{padding-top:8px}
+.dynasty-record-row{display:flex;align-items:center;gap:12px;justify-content:space-between;border-bottom:1px solid var(--line);padding:10px 0;overflow-wrap:anywhere}
+.dynasty-record-row > :first-child{min-width:0}
+.dynasty-record-row > :last-child:not(:first-child){flex-shrink:0}
+.dynasty-week-archive{margin:12px 0;padding:9px;border:1px solid var(--line);border-radius:8px}
+.dynasty-record-row small{font-size:12px}
+.dynasty-block{display:block;margin-top:3px}
+.dynasty-onclock{display:flex;flex-direction:column;gap:6px;border-radius:12px;padding:16px;margin:10px 0}
+.dynasty-onclock b{font-size:19px;text-transform:uppercase;overflow-wrap:anywhere}
+#view details{margin-top:12px}
+#view summary{cursor:pointer}
+@media(max-width:360px){.dynasty-award{padding:10px;gap:7px}.dynasty-award b{font-size:14px}.dynasty-points strong{font-size:19px}}
 </style>
 </head>
 <body>
@@ -553,10 +582,10 @@ button,nav button,.scorebug,.pos,.rank .ranknum{
 <script>
 const teamNames=["Arizona Cardinals","Atlanta Falcons","Baltimore Ravens","Buffalo Bills","Carolina Panthers","Chicago Bears","Cincinnati Bengals","Cleveland Browns","Dallas Cowboys","Denver Broncos","Detroit Lions","Green Bay Packers","Houston Texans","Indianapolis Colts","Jacksonville Jaguars","Kansas City Chiefs","Las Vegas Raiders","Los Angeles Chargers","Los Angeles Rams","Miami Dolphins","Minnesota Vikings","New England Patriots","New Orleans Saints","New York Giants","New York Jets","Philadelphia Eagles","Pittsburgh Steelers","San Francisco 49ers","Seattle Seahawks","Tampa Bay Buccaneers","Tennessee Titans","Washington Commanders"];
 const positions=["QB","RB","WR","TE"], jerseys=[1,22,11,87];
-function fresh(){return {teams:teamNames.map((name,i)=>({id:i,name,w:0,l:0,players:positions.map((position,j)=>({position,name:position+" "+(i+1),number:jerseys[j],points:0,last:0,stats:{passYds:0,passTD:0,int:0,rushYds:0,rushTD:0,carries:0,rec:0,recYds:0,recTD:0},lastStats:{}}))})),week:1,game:0,stage:"Regular Season",results:[],champion:"",playoffA:0,playoffB:1,playoffRound:"Wild Card",tab:"Game Center",scoringSynced:true,fantasyScoring:"full-ppr"}}
+function fresh(){return {teams:teamNames.map((name,i)=>({id:i,name,w:0,l:0,players:positions.map((position,j)=>({position,playerId:"original-"+i+"-"+position,name:position+" "+(i+1),number:jerseys[j],points:0,last:0,stats:{passYds:0,passTD:0,int:0,rushYds:0,rushTD:0,carries:0,rec:0,recYds:0,recTD:0},lastStats:{}}))})),week:1,game:0,stage:"Regular Season",results:[],champion:"",playoffA:0,playoffB:1,playoffRound:"Wild Card",tab:"Game Center",scoringSynced:true,fantasyScoring:"full-ppr",seasonNumber:1,history:[]}}
 let state;try{state=JSON.parse(localStorage.getItem("nflUniverseSave"))||fresh()}catch(e){state=fresh()}
 
-function save(){localStorage.setItem("nflUniverseSave",JSON.stringify(state))}
+function save(){archiveCompletedSeason();localStorage.setItem("nflUniverseSave",JSON.stringify(state))}
 function roundPoints(n){return Math.round(n*100)/100}
 function franchiseColors(id){
  const palette=[
@@ -675,12 +704,12 @@ function currentMatch(){
  return round[Math.min(state.game||0,15)];
 }
 
-migrateSave(); upgradeFullPPR(); if(!state.schedule && state.stage==="Regular Season") buildFutureSchedule();
+migrateSave(); upgradeFullPPR(); initDynasty(); if(!state.schedule && state.stage==="Regular Season") buildFutureSchedule();
 if(state.stage==="Playoffs"&&!state.bracket&&!state.results.some(r=>typeof r.week!=="number")&&state.playoffRound==="Wild Card")state.bracket=makeBracket();
 save();
 function esc(s){return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
 function setNotice(s){document.getElementById("notice").textContent=s}
-const tabs=["Game Center","Teams","Leaderboards","Standings","Results","Playoffs"];
+const tabs=["Game Center","Teams","Leaderboards","Standings","Results","Playoffs","News","Awards","History","Offseason"];
 function go(tab){state.tab=tab;save();render()}
 function openPlayoffLeaders(){state.leaderboardWeek="playoffs";go("Leaderboards")}
 function sorted(){return [...state.teams].sort((a,b)=>b.w-a.w||a.l-b.l||a.name.localeCompare(b.name))}
@@ -834,8 +863,8 @@ function randomLegacyWinner(){
  if(a===b||!state.teams[a]||!state.teams[b])return;
  playoffWin(randomWinner(a,b));
 }
-function playGame(winner){let [h,a]=matchIds();if(![h,a].includes(winner))return;const [home,away]=gameOffenses(winner===h);recordOffense(state.teams[h],home);recordOffense(state.teams[a],away);[h,a].forEach(i=>{if(i===winner)state.teams[i].w++;else state.teams[i].l++});let hp=state.teams[h].players.reduce((s,p)=>s+p.last,0),ap=state.teams[a].players.reduce((s,p)=>s+p.last,0);state.results.push({week:state.week,home:state.teams[h].name,away:state.teams[a].name,winner:state.teams[winner].name,homePoints:roundPoints(hp),awayPoints:roundPoints(ap),homeScore:home.score,awayScore:away.score});if(state.game===15){if(state.week===17){state.stage="Playoffs";state.tab="Playoffs";state.playoffRound="Wild Card";state.bracket=makeBracket();setNotice("Regular season complete! Your seeded playoff bracket is ready.")}else{state.week++;state.game=0;setNotice("Week complete! Player points awarded. Week "+state.week+" is ready.")}}else{state.game++;setNotice(state.teams[winner].name+" wins! Correlated box-score stats and fantasy points have been added.")}save();render()}
-function playoffWin(winner){if(state.stage!=="Playoffs"||state.bracket)return;let a=+state.playoffA,b=+state.playoffB;if(a===b)return;let loser=winner===a?b:a;const [home,away]=gameOffenses(winner===a);const hp=recordOffense(state.teams[a],home,state.playoffRound),ap=recordOffense(state.teams[b],away,state.playoffRound);state.results.push({week:state.playoffRound,home:state.teams[a].name,away:state.teams[b].name,winner:state.teams[winner].name,homePoints:hp,awayPoints:ap,homeScore:home.score,awayScore:away.score,boxScoreRecorded:true});if(state.playoffRound==="Super Bowl"){state.champion=state.teams[winner].name;state.stage="Complete";setNotice("Your Super Bowl champion is "+state.champion+"!")}else{let rounds=["Wild Card","Divisional","Conference Championship","Super Bowl"];state.playoffRound=rounds[rounds.indexOf(state.playoffRound)+1];state.playoffA=winner;state.playoffB=loser;setNotice(state.teams[winner].name+" advances! Choose the next matchup.")}save();render()}
+function playGame(winner){let [h,a]=matchIds();if(![h,a].includes(winner))return;const [home,away]=gameOffenses(winner===h);recordOffense(state.teams[h],home);recordOffense(state.teams[a],away);[h,a].forEach(i=>{if(i===winner)state.teams[i].w++;else state.teams[i].l++});let hp=state.teams[h].players.reduce((s,p)=>s+p.last,0),ap=state.teams[a].players.reduce((s,p)=>s+p.last,0);state.results.push({week:state.week,homeId:h,awayId:a,winnerId:winner,home:state.teams[h].name,away:state.teams[a].name,winner:state.teams[winner].name,homePoints:roundPoints(hp),awayPoints:roundPoints(ap),homeScore:home.score,awayScore:away.score});if(state.game===15){if(state.week===17){state.stage="Playoffs";state.tab="Playoffs";state.playoffRound="Wild Card";state.bracket=makeBracket();setNotice("Regular season complete! Your seeded playoff bracket is ready.")}else{state.week++;state.game=0;setNotice("Week complete! Player points awarded. Week "+state.week+" is ready.")}}else{state.game++;setNotice(state.teams[winner].name+" wins! Correlated box-score stats and fantasy points have been added.")}save();render()}
+function playoffWin(winner){if(state.stage!=="Playoffs"||state.bracket)return;let a=+state.playoffA,b=+state.playoffB;if(a===b)return;let loser=winner===a?b:a;const [home,away]=gameOffenses(winner===a);const hp=recordOffense(state.teams[a],home,state.playoffRound),ap=recordOffense(state.teams[b],away,state.playoffRound);state.results.push({week:state.playoffRound,homeId:a,awayId:b,winnerId:winner,home:state.teams[a].name,away:state.teams[b].name,winner:state.teams[winner].name,homePoints:hp,awayPoints:ap,homeScore:home.score,awayScore:away.score,boxScoreRecorded:true});if(state.playoffRound==="Super Bowl"){state.champion=state.teams[winner].name;state.stage="Complete";setNotice("Your Super Bowl champion is "+state.champion+"!")}else{let rounds=["Wild Card","Divisional","Conference Championship","Super Bowl"];state.playoffRound=rounds[rounds.indexOf(state.playoffRound)+1];state.playoffA=winner;state.playoffB=loser;setNotice(state.teams[winner].name+" advances! Choose the next matchup.")}save();render()}
 // Original franchise slots determine conferences and divisions even after renaming.
 function leagueGroups(){return {
  AFC:{East:[3,19,21,24],North:[2,6,7,26],South:[12,13,14,30],West:[9,15,16,17]},
@@ -905,7 +934,7 @@ function chooseBracketWinner(gameId,winner){
  g.homeScore=home.score;
  g.awayScore=away.score;
  g.winner=winner;
- state.results.push({week:round,conference:g.conf,home:state.teams[g.a].name,away:state.teams[g.b].name,winner:state.teams[winner].name,homePoints:g.homePoints,awayPoints:g.awayPoints,homeScore:g.homeScore,awayScore:g.awayScore,boxScoreRecorded:true});
+ state.results.push({week:round,conference:g.conf,homeId:g.a,awayId:g.b,winnerId:winner,home:state.teams[g.a].name,away:state.teams[g.b].name,winner:state.teams[winner].name,homePoints:g.homePoints,awayPoints:g.awayPoints,homeScore:g.homeScore,awayScore:g.awayScore,boxScoreRecorded:true});
  setNotice(state.teams[winner].name+" advances!");
  bracketAdvance(b);save();render();
 }
@@ -913,14 +942,17 @@ function restartSeededPlayoffs(){
  if(state.stage!=="Playoffs"&&state.stage!=="Complete")return;
  if(state.bracket)return;
  if(!confirm("Replace the old manual playoffs with a seeded bracket? Only previous playoff results will be removed. Regular-season results, player stats and teams will stay."))return;
- const next={...state,stage:"Playoffs",tab:"Playoffs",champion:"",playoffRound:"Wild Card",results:state.results.filter(r=>typeof r.week==="number"),teams:state.teams.map(t=>({...t,players:t.players.map(p=>({...p,playoffStats:{}}))})),bracket:makeBracket()};
+ const next={...state,stage:"Playoffs",tab:"Playoffs",champion:"",playoffRound:"Wild Card",history:state.history.filter(h=>h.season!==state.seasonNumber),offseason:null,results:state.results.filter(r=>typeof r.week==="number"),teams:state.teams.map(t=>({...t,players:t.players.map(p=>({...p,playoffStats:{}}))})),bracket:makeBracket()};
  try{localStorage.setItem("nflUniversePreviousPlayoffs",JSON.stringify(state));localStorage.setItem("nflUniverseSave",JSON.stringify(next))}
  catch(e){setNotice("Could not save the new bracket. Your original playoffs are unchanged.");return}
  state=next;setNotice("Seeded playoff bracket is ready!");render();
 }
 function newSeasonState(previous){
  const next=fresh();
- next.teams=previous.teams.map(t=>({...t,w:0,l:0,players:t.players.map(p=>({...p,points:0,last:0,stats:{...Object.fromEntries(Object.keys(p.stats||{}).map(k=>[k,0])),...freshStats()},lastStats:{},weeklyStats:{},playoffStats:{}}))}));
+ const complete=previous.stage==="Complete";
+ next.history=[...(previous.history||[])];
+ next.seasonNumber=(previous.seasonNumber||1)+(complete?1:0);
+ next.teams=previous.teams.map(t=>({...t,w:0,l:0,players:(complete&&previous.offseason?.rosters?.[t.id]?previous.offseason.rosters[t.id]:t.players).map(futurePlayer)}));
  next.position=previous.position||"QB";
  next.editTeam=previous.editTeam??0;
  // Select 17 distinct rounds from a shuffled 31-round schedule.
@@ -931,18 +963,22 @@ function newSeasonState(previous){
 }
 function freshStats(){return {passYds:0,passTD:0,int:0,rushYds:0,rushTD:0,carries:0,rec:0,recYds:0,recTD:0}}
 function reset(){
+ if(state.stage==="Complete"){beginOffseason();return;}
  if(!confirm("Start a new season? All team and player customizations will stay. Fantasy points, stats, standings, results and playoffs will reset to Week 1."))return;
+ commitNewSeason();
+}
+function commitNewSeason(){
  const next=newSeasonState(state);
  try{
   localStorage.setItem("nflUniversePreviousSeason",JSON.stringify(state));
   localStorage.setItem("nflUniverseSave",JSON.stringify(next));
  }catch(e){setNotice("Could not save the new season. Your current season has not been changed.");return}
  state=next;
- setNotice("New season started! Your teams and players have been kept.");render();
+ setNotice("Season "+state.seasonNumber+" started! Your franchise identities and rosters have been kept.");render();
 }
-function seasonControls(){return `<div class="panel"><div class="row"><div><h3 style="margin:0 0 5px">Season management</h3><small>Reset results, keep teams and players.</small></div><button class="secondary" onclick="reset()">Start New Season</button></div></div>`}
-function render(){document.getElementById("weekStat").textContent=state.stage==="Regular Season"?state.week+" / 17":state.stage==="Complete"?"FINAL":"PLAYOFFS";document.getElementById("gamesStat").textContent=state.results.length;document.getElementById("nav").innerHTML=tabs.map(t=>`<button class="${state.tab===t?"active":""}" data-tab="${t}">${t}</button>`).join("");document.querySelectorAll("[data-tab]").forEach(b=>b.onclick=()=>go(b.dataset.tab));let v=document.getElementById("view");if(state.tab==="Game Center")v.innerHTML=gameView();else if(state.tab==="Teams")v.innerHTML=teamsView();else if(state.tab==="Leaderboards")v.innerHTML=leaderView();else if(state.tab==="Standings")v.innerHTML=standingsView();else if(state.tab==="Results")v.innerHTML=resultsView();else v.innerHTML=playoffsView();wire()}
-function gameView(){if(state.stage!=="Regular Season")return `<div class="panel"><h2>🏆 ${esc(state.stage)}</h2><p class="muted">${state.stage==="Complete"?"Season champion:":"Postseason mode is ready."}</p>${state.stage==="Complete"?`<h2>${esc(state.champion)}</h2><button class="gold" onclick="reset()">Start New Season</button>`:`<button onclick="go('Playoffs')">Open Playoff Center</button>`}</div>${state.stage==="Complete"?"":seasonControls()}`;let [h,a]=matchIds(),home=state.teams[h],away=state.teams[a];return `<div class="panel"><div class="row"><div><div class="section-kicker">Sunday broadcast · Regular season</div><h2>WEEK ${state.week}</h2></div><span class="pill">MATCHUP ${state.game+1} / 16</span></div><div class="scorebug"><span>${esc(away.name)}</span><span class="clock">PRE-GAME</span><span>${esc(home.name)}</span></div><div class="match"><div class="team-versus team-skin" style="${teamStyle(home)}"><div class="teamname">${esc(home.name)}</div><small>HOME</small></div><div class="vs">VS</div><div class="team-versus team-skin" style="${teamStyle(away)}"><div class="teamname">${esc(away.name)}</div><small>AWAY</small></div></div><div class="broadcast-field" style="--home-a:${teamColors(home)[0]};--home-b:${teamColors(home)[1]};--away-a:${teamColors(away)[0]};--away-b:${teamColors(away)[1]}"><div class="field-hash"><span>10</span><span>20</span><span>30</span><span>40</span><span>50</span><span>40</span><span>30</span><span>20</span><span>10</span></div><i class="field-player home" style="left:22%;top:55%"></i><i class="field-player home" style="left:31%;top:38%"></i><i class="field-player home" style="left:39%;top:63%"></i><i class="field-player home" style="left:46%;top:43%"></i><i class="field-player home" style="left:56%;top:58%"></i><i class="field-player away" style="left:29%;top:24%"></i><i class="field-player away" style="left:39%;top:30%"></i><i class="field-player away" style="left:50%;top:23%"></i><i class="field-player away" style="left:61%;top:31%"></i><i class="field-player away" style="left:70%;top:25%"></i><i class="field-ball"></i><div class="field-overlay"><span>🏈 3D FIELD VIEW</span><span>READY FOR KICKOFF</span></div></div><p class="muted">Commissioner mode: choose the winner or let the game decide at random. The simulation generates connected box scores based on the chosen outcome. Winning teams tend to score more, but losing players can still have big fantasy games.</p><div class="actions"><button onclick="playGame(${h})">🏆 ${esc(home.name)} WINS</button><button class="secondary" onclick="playGame(${a})">🏆 ${esc(away.name)} WINS</button><button class="gold random-winner" onclick="randomRegularWinner()">🎲 RANDOM WINNER</button></div></div>${seasonControls()}<div class="panel"><div class="section-kicker">Around the league</div><h3>Latest player performances</h3>${latestStats()}</div>`}
+function seasonControls(){return `<div class="panel"><div class="dynasty-shortcuts"><button class="secondary" onclick="go('News')">League News</button><button class="secondary" onclick="go('Awards')">Weekly Awards</button><button class="secondary" onclick="go('History')">History</button></div><div class="row"><div><h3 style="margin:0 0 5px">Season management</h3><small>Reset results, keep teams and players.</small></div><button class="secondary" onclick="reset()">Start New Season</button></div></div>`}
+function render(){document.getElementById("weekStat").textContent=state.stage==="Regular Season"?state.week+" / 17":state.stage==="Complete"?"FINAL":"PLAYOFFS";document.getElementById("gamesStat").textContent=state.results.length;document.getElementById("nav").innerHTML=tabs.map(t=>`<button class="${state.tab===t?"active":""}" data-tab="${t}">${t}</button>`).join("");document.querySelectorAll("[data-tab]").forEach(b=>b.onclick=()=>go(b.dataset.tab));let v=document.getElementById("view");if(state.tab==="Game Center")v.innerHTML=gameView();else if(state.tab==="Teams")v.innerHTML=teamsView();else if(state.tab==="Leaderboards")v.innerHTML=leaderView();else if(state.tab==="Standings")v.innerHTML=standingsView();else if(state.tab==="Results")v.innerHTML=resultsView();else if(state.tab==="News")v.innerHTML=newsView();else if(state.tab==="Awards")v.innerHTML=awardsView();else if(state.tab==="History")v.innerHTML=historyView();else if(state.tab==="Offseason")v.innerHTML=offseasonView();else v.innerHTML=playoffsView();wire()}
+function gameView(){if(state.stage!=="Regular Season")return `<div class="panel"><h2>🏆 ${esc(state.stage)}</h2><p class="muted">${state.stage==="Complete"?"Season champion:":"Postseason mode is ready."}</p>${state.stage==="Complete"?`<h2>${esc(state.champion)}</h2><button class="gold" onclick="reset()">Open Offseason</button>`:`<button onclick="go('Playoffs')">Open Playoff Center</button>`}</div>${state.stage==="Complete"?"":seasonControls()}`;let [h,a]=matchIds(),home=state.teams[h],away=state.teams[a];return `<div class="panel"><div class="row"><div><div class="section-kicker">Sunday broadcast · Regular season</div><h2>WEEK ${state.week}</h2></div><span class="pill">MATCHUP ${state.game+1} / 16</span></div><div class="scorebug"><span>${esc(away.name)}</span><span class="clock">PRE-GAME</span><span>${esc(home.name)}</span></div><div class="match"><div class="team-versus team-skin" style="${teamStyle(home)}"><div class="teamname">${esc(home.name)}</div><small>HOME</small></div><div class="vs">VS</div><div class="team-versus team-skin" style="${teamStyle(away)}"><div class="teamname">${esc(away.name)}</div><small>AWAY</small></div></div><div class="broadcast-field" style="--home-a:${teamColors(home)[0]};--home-b:${teamColors(home)[1]};--away-a:${teamColors(away)[0]};--away-b:${teamColors(away)[1]}"><div class="field-hash"><span>10</span><span>20</span><span>30</span><span>40</span><span>50</span><span>40</span><span>30</span><span>20</span><span>10</span></div><i class="field-player home" style="left:22%;top:55%"></i><i class="field-player home" style="left:31%;top:38%"></i><i class="field-player home" style="left:39%;top:63%"></i><i class="field-player home" style="left:46%;top:43%"></i><i class="field-player home" style="left:56%;top:58%"></i><i class="field-player away" style="left:29%;top:24%"></i><i class="field-player away" style="left:39%;top:30%"></i><i class="field-player away" style="left:50%;top:23%"></i><i class="field-player away" style="left:61%;top:31%"></i><i class="field-player away" style="left:70%;top:25%"></i><i class="field-ball"></i><div class="field-overlay"><span>🏈 3D FIELD VIEW</span><span>READY FOR KICKOFF</span></div></div><p class="muted">Commissioner mode: choose the winner or let the game decide at random. The simulation generates connected box scores based on the chosen outcome. Winning teams tend to score more, but losing players can still have big fantasy games.</p><div class="actions"><button onclick="playGame(${h})">🏆 ${esc(home.name)} WINS</button><button class="secondary" onclick="playGame(${a})">🏆 ${esc(away.name)} WINS</button><button class="gold random-winner" onclick="randomRegularWinner()">🎲 RANDOM WINNER</button></div></div>${seasonControls()}<div class="panel"><div class="section-kicker">Around the league</div><h3>Latest player performances</h3>${latestStats()}</div>`}
 function latestStats(){let played=state.teams.filter(t=>t.players.some(p=>Object.keys(p.lastStats||{}).length>0||p.last!==0));if(!played.length)return '<div class="empty">No games played yet.</div>';return played.map(t=>t.players.map(p=>`<div class="team-skin" style="padding:11px;border-radius:10px;margin:7px 0;${teamStyle(t)}"><div class="row"><span><b>${esc(p.name)}</b><small> · ${p.position} · ${esc(t.name)}</small></span><b style="white-space:nowrap">${p.last} pts</b></div><small>${statLine({stats:p.lastStats},p.position)}</small></div>`).join("")).join("")}
 function teamsView(){let id=+(state.editTeam??0),t=state.teams[id];return `<div class="panel"><h2>Team & Player Editor</h2><div class="field"><label>SELECT FRANCHISE</label><select id="teamSelect">${state.teams.map(x=>`<option value="${x.id}" ${x.id===id?"selected":""}>${esc(x.name)}</option>`).join("")}</select></div><div class="field"><label>TEAM NAME</label><input id="teamName" value="${esc(t.name)}"></div><div class="row"><span class="pill">${t.w} WINS</span><span class="pill">${t.l} LOSSES</span></div>${teamColorEditor(t)}<h3 style="margin-top:18px">Starting lineup</h3>${t.players.map((p,j)=>`<div class="player team-skin" style="${teamStyle(t)}"><span class="pos">${p.position}</span><input aria-label="${p.position} player name" data-player-name="${j}" value="${esc(p.name)}"><input aria-label="Jersey number" type="number" min="0" max="99" data-player-number="${j}" value="${p.number}"></div><div class="row muted" style="font-size:12px;margin:0 2px 10px"><span>Season: ${p.points} pts</span><span>Last game: ${p.last} pts</span></div>`).join("")}<button class="gold" id="saveTeam">Save team edits</button></div>`}
 
@@ -1017,9 +1053,211 @@ function playoffsView(){
  const b=projected?makeBracket():state.bracket;
  const final=b.games.find(g=>g.round===3);
  const completed=b.games.filter(g=>g.winner!==null).length;
- return `<div class="panel"><div class="section-kicker">${projected?"Playoff picture":state.stage==="Complete"?"Season complete":playoffRounds()[b.round]}</div><h2>${projected?"Projected Playoff Bracket":"🏆 Playoff Bracket"}</h2><p class="muted">${projected?"Seeds update as you play the regular season. The bracket locks after Week 17.":state.stage==="Complete"?"Super Bowl decided!":completed+" / 13 games completed. Choose the winners to advance."}</p><small>Seven teams per conference: four division winners and three wild cards. Seeds use win-loss record, then season fantasy points, then original franchise slot. Divisional round reseeds; conferences follow original team slots.</small>${state.stage==="Complete"?`<h2 style="margin-top:16px;color:var(--gold)">🏆 ${esc(state.teams[b.champion].name)}</h2><button class="gold" onclick="reset()">Start New Season</button>`:""}</div>${!projected?`<div class="panel"><button class="gold" onclick="openPlayoffLeaders()">View Playoff Leaderboards</button></div>`:""}${conferenceBracket(b,"AFC",projected)}${conferenceBracket(b,"NFC",projected)}<div class="panel"><h2>🏆 Super Bowl</h2>${final?bracketMatch(b,final,projected):'<div class="bracket-pending">AFC champion vs NFC champion</div>'}</div>`;
+ return `<div class="panel"><div class="section-kicker">${projected?"Playoff picture":state.stage==="Complete"?"Season complete":playoffRounds()[b.round]}</div><h2>${projected?"Projected Playoff Bracket":"🏆 Playoff Bracket"}</h2><p class="muted">${projected?"Seeds update as you play the regular season. The bracket locks after Week 17.":state.stage==="Complete"?"Super Bowl decided!":completed+" / 13 games completed. Choose the winners to advance."}</p><small>Seven teams per conference: four division winners and three wild cards. Seeds use win-loss record, then season fantasy points, then original franchise slot. Divisional round reseeds; conferences follow original team slots.</small>${state.stage==="Complete"?`<h2 style="margin-top:16px;color:var(--gold)">🏆 ${esc(state.teams[b.champion].name)}</h2><button class="gold" onclick="reset()">Open Offseason</button>`:""}</div>${!projected?`<div class="panel"><button class="gold" onclick="openPlayoffLeaders()">View Playoff Leaderboards</button></div>`:""}${conferenceBracket(b,"AFC",projected)}${conferenceBracket(b,"NFC",projected)}<div class="panel"><h2>🏆 Super Bowl</h2>${final?bracketMatch(b,final,projected):'<div class="bracket-pending">AFC champion vs NFC champion</div>'}</div>`;
 }
-function legacyPlayoffsView(){if(state.stage==="Complete")return `<div class="panel"><h2>🏆 SUPER BOWL CHAMPION</h2><h2 style="color:var(--gold)">${esc(state.champion)}</h2><button class="gold" onclick="reset()">Start New Season</button></div>`;return `<div class="panel"><h2>🏆 ${esc(state.playoffRound)}</h2><p class="muted">Choose any two teams, then decide who advances or pick a random winner.</p><div class="field"><label>TEAM 1</label><select id="playA">${state.teams.map(t=>`<option value="${t.id}" ${t.id===+state.playoffA?"selected":""}>${esc(t.name)}</option>`).join("")}</select></div><div class="field"><label>TEAM 2</label><select id="playB">${state.teams.filter(t=>t.id!==+state.playoffA).map(t=>`<option value="${t.id}" ${t.id===+state.playoffB?"selected":""}>${esc(t.name)}</option>`).join("")}</select></div><div class="actions"><button id="winA">🏆 ${esc(state.teams[+state.playoffA].name)} ADVANCES</button><button class="secondary" id="winB">🏆 ${esc(state.teams[+state.playoffB].name)} ADVANCES</button><button class="gold random-winner" onclick="randomLegacyWinner()">🎲 RANDOM WINNER</button></div></div>`}
+function legacyPlayoffsView(){if(state.stage==="Complete")return `<div class="panel"><h2>🏆 SUPER BOWL CHAMPION</h2><h2 style="color:var(--gold)">${esc(state.champion)}</h2><button class="gold" onclick="reset()">Open Offseason</button></div>`;return `<div class="panel"><h2>🏆 ${esc(state.playoffRound)}</h2><p class="muted">Choose any two teams, then decide who advances or pick a random winner.</p><div class="field"><label>TEAM 1</label><select id="playA">${state.teams.map(t=>`<option value="${t.id}" ${t.id===+state.playoffA?"selected":""}>${esc(t.name)}</option>`).join("")}</select></div><div class="field"><label>TEAM 2</label><select id="playB">${state.teams.filter(t=>t.id!==+state.playoffA).map(t=>`<option value="${t.id}" ${t.id===+state.playoffB?"selected":""}>${esc(t.name)}</option>`).join("")}</select></div><div class="actions"><button id="winA">🏆 ${esc(state.teams[+state.playoffA].name)} ADVANCES</button><button class="secondary" id="winB">🏆 ${esc(state.teams[+state.playoffB].name)} ADVANCES</button><button class="gold random-winner" onclick="randomLegacyWinner()">🎲 RANDOM WINNER</button></div></div>`}
+// Dynasty features: completed-season snapshots, weekly awards, news and next-season roster plans.
+function initDynasty(){
+ if(!Array.isArray(state.history))state.history=[];
+ if(!Number.isInteger(state.seasonNumber)||state.seasonNumber<1)state.seasonNumber=1;
+ for(const t of state.teams)for(const p of t.players)if(!p.playerId)p.playerId="original-"+t.id+"-"+p.position;
+}
+function completedWeek(w){
+ return state.results.filter(r=>r.week===w).length>=16;
+}
+function playerSnapshot(t,p,box){
+ return {playerId:p.playerId,name:p.name,position:p.position,team:t.name,teamId:t.id,points:Number(box?.points??p.points)||0,stats:{...(box?.stats??p.stats??{})}};
+}
+function weeklyAwards(w){
+ const pool=state.teams.flatMap(t=>t.players.flatMap(p=>{
+  const box=p.weeklyStats?.[w];return box?[playerSnapshot(t,p,box)]:[];
+ }));
+ return {week:w,complete:completedWeek(w),available:pool.length,winners:positions.map(pos=>pool.filter(p=>p.position===pos).sort((a,b)=>b.points-a.points||a.name.localeCompare(b.name))[0]||null)};
+}
+function seasonPlayers(){
+ return state.teams.flatMap(t=>t.players.map(p=>{
+  const snap=playerSnapshot(t,p);
+  const weeks=Object.entries(p.weeklyStats||{}).map(([week,box])=>({...playerSnapshot(t,p,box),week:Number(week)})).sort((a,b)=>b.points-a.points);
+  return {...snap,best:weeks[0]||null};
+ }));
+}
+function positionalWinners(players){
+ return positions.map(pos=>players.filter(p=>p.position===pos).sort((a,b)=>b.points-a.points||a.name.localeCompare(b.name))[0]||null);
+}
+function archiveCompletedSeason(){
+ if(state.stage!=="Complete"||!Array.isArray(state.history)||state.history.some(s=>s.season===state.seasonNumber))return;
+ const players=seasonPlayers();
+ const final=state.results.findLast?state.results.findLast(r=>r.week==="Super Bowl"):[...state.results].reverse().find(r=>r.week==="Super Bowl");
+ const playoffPlayers=state.teams.flatMap(t=>t.players.flatMap(p=>{const box=postseasonBox(p,"playoffs");return box?[playerSnapshot(t,p,box)]:[]}));
+ const archive={
+  season:state.seasonNumber,champion:state.champion,
+  runnerUp:final?(final.winner===final.home?final.away:final.home):"",
+  finalScore:final&&Number.isFinite(final.homeScore)&&Number.isFinite(final.awayScore)?{home:final.home,away:final.away,homeScore:final.homeScore,awayScore:final.awayScore}:null,
+  standings:sorted().map(t=>({name:t.name,id:t.id,w:t.w,l:t.l})),
+  players,awards:positionalWinners(players),mvp:[...players].sort((a,b)=>b.points-a.points)[0]||null,
+  playoffMvp:playoffPlayers.sort((a,b)=>b.points-a.points)[0]||null,
+  weekly:Array.from({length:17},(_,i)=>weeklyAwards(i+1)).filter(w=>w.available>0),
+  completeGames:state.results.filter(r=>typeof r.week==="number").length
+ };
+ state.history.push(archive);
+}
+function awardCard(p,label){
+ if(!p)return `<div class="dynasty-award"><small>${esc(label)}</small><b>No recorded stats</b></div>`;
+ const team=state.teams[p.teamId];
+ // For archived franchises, use the archived name with the current colors if the slot still exists.
+ const skin=team?teamStyle({...team,name:p.team}):"";
+ return `<div class="dynasty-award team-skin" style="${skin}"><div class="grow"><small>${esc(label)}</small><b>${esc(p.name)}</b><small>${esc(p.team)} · ${p.position}</small><small>${esc(statLine(p,p.position))}</small></div><div class="dynasty-points"><strong>${p.points}</strong><small>FPTS</small></div></div>`;
+}
+function awardsView(){
+ const available=Array.from({length:17},(_,i)=>i+1).filter(w=>weeklyAwards(w).available>0);
+ if(!available.length)return `<div class="panel"><h2>🏅 Weekly Awards</h2><p class="muted">Play a game to start tracking Player of the Week.</p></div>`;
+ const selected=available.includes(state.awardsWeek)?state.awardsWeek:available[available.length-1];
+ const a=weeklyAwards(selected);
+ return `<div class="panel"><h2>🏅 Players of the Week</h2><div class="field"><label for="awardWeek">WEEK</label><select id="awardWeek" onchange="setAwardWeek(+this.value)">${available.map(w=>`<option value="${w}" ${w===selected?"selected":""}>Week ${w}${completedWeek(w)?"":" (in progress)"}</option>`).join("")}</select></div>
+ <p class="muted">${a.complete?"Final awards":"Provisional awards · this week is still in progress"} · ${a.available} / 128 player box scores recorded</p>
+ ${a.winners.map((p,i)=>awardCard(p,positions[i]+" OF THE WEEK")).join("")}
+ </div>`;
+}
+function setAwardWeek(w){if(Number.isInteger(w)&&w>=1&&w<=17){state.awardsWeek=w;save();render()}}
+function leagueNews(){
+ const stories=[],records=new Map(),weekIndex=new Map();
+ const add=(index,kicker,title,body)=>stories.push({index,kicker,title,body});
+ const recordKey=(id,name)=>{if(id!=null)return id;const matches=state.teams.filter(t=>t.name===name);return matches.length===1?matches[0].id:name};
+ const record=(key)=>{if(!records.has(key))records.set(key,{w:0,l:0,streak:0});return records.get(key)};
+ state.results.forEach((r,i)=>{
+  const regular=typeof r.week==="number",homeWon=r.winnerId!=null?r.winnerId===r.homeId:r.winner===r.home;
+  const winner=homeWon?r.home:r.away,loser=homeWon?r.away:r.home;
+  const wk=regular?"Week "+r.week:r.week;
+  const scoreKnown=Number.isFinite(r.homeScore)&&Number.isFinite(r.awayScore);
+  const score=scoreKnown?(homeWon?r.homeScore:r.awayScore)+"–"+(homeWon?r.awayScore:r.homeScore):"";
+  const margin=scoreKnown?Math.abs(r.homeScore-r.awayScore):null;
+  if(!regular){
+   add(i,wk,r.week==="Super Bowl"?winner+" wins the championship!":winner+" advances",winner+(score?" defeats "+loser+" "+score: " defeats "+loser)+".");
+   return;
+  }
+  weekIndex.set(r.week,i);
+  const wr=record(homeWon?recordKey(r.homeId,r.home):recordKey(r.awayId,r.away)),lr=record(homeWon?recordKey(r.awayId,r.away):recordKey(r.homeId,r.home));
+  const upset=wr.w+wr.l>=3&&lr.w+lr.l>=3&&lr.w-wr.w>=2;
+  const unbeaten=lr.w>=3&&lr.l===0;
+  wr.w++;lr.l++;wr.streak=wr.streak>0?wr.streak+1:1;lr.streak=lr.streak<0?lr.streak-1:-1;
+  let title=winner+" takes the win";
+  if(unbeaten)title=winner+" ends "+loser+"' unbeaten run";
+  else if(upset)title=winner+" pulls off an upset";
+  else if(margin!==null&&margin<=3)title=winner+" wins a thriller";
+  else if(margin!==null&&margin>=21)title=winner+" rolls to a big win";
+  else if(wr.streak>=3)title=winner+" makes it "+wr.streak+" straight wins";
+  add(i,wk,title,`${winner} defeats ${loser}${score?" "+score:""}. Records: ${wr.w}–${wr.l} and ${lr.w}–${lr.l}.`);
+  if(lr.streak<=-3)add(i+.1,wk,loser+" slides to "+(-lr.streak)+" straight losses","The franchise is now "+lr.w+"–"+lr.l+".");
+ });
+ for(const [week,index] of weekIndex){
+  const a=weeklyAwards(week);
+  if(!a.complete||!a.available)continue;
+  const top=a.winners.filter(Boolean).sort((a,b)=>b.points-a.points)[0];
+  if(top)add(index+.5,"Week "+week+" · Player of the Week",top.name+" leads the weekly fantasy charts",`${top.team} · ${top.position} · ${top.points} full-PPR points. ${statLine(top,top.position)}.`);
+ }
+ for(const [i,m] of (state.offseason?.moves||[]).entries())add(state.results.length+i+1,"Offseason",m.title,m.detail);
+ return stories.sort((a,b)=>b.index-a.index);
+}
+function newsView(){
+ const stories=leagueNews();
+ return `<div class="panel"><h2>📰 League News</h2><p class="muted">Season ${state.seasonNumber} · Latest stories from your league</p>${stories.length?stories.slice(0,40).map(n=>`<article class="dynasty-story"><small class="section-kicker">${esc(n.kicker)}</small><h3>${esc(n.title)}</h3><p>${esc(n.body)}</p></article>`).join(""):'<div class="empty">Game results, upsets and weekly award stories will appear here.</div>'}</div>`;
+}
+function historyView(){
+ const history=[...state.history].sort((a,b)=>b.season-a.season);
+ const active=state.history.some(h=>h.season===state.seasonNumber)?[]:[{season:state.seasonNumber,players:seasonPlayers()}];
+ const all=[...history,...active],career=new Map();
+ let bestSeason=null,bestGame=null;
+ for(const h of all)for(const p of h.players||[]){
+  if(!career.has(p.playerId))career.set(p.playerId,{...p,points:0,seasons:0,first:h.season});
+  const c=career.get(p.playerId);c.points=roundPoints(c.points+p.points);c.seasons++;if(h.season>c.first){c.name=p.name;c.team=p.team;c.teamId=p.teamId;c.first=h.season;}
+  if(p.points!==0&&(!bestSeason||p.points>bestSeason.points))bestSeason={...p,season:h.season};
+  if(p.best&&(!bestGame||p.best.points>bestGame.points))bestGame={...p.best,season:h.season};
+ }
+ const leaders=[...career.values()].sort((a,b)=>b.points-a.points).slice(0,10);
+ return `<div class="panel"><h2>🏆 Season History</h2><p class="muted">Season ${state.seasonNumber} · ${history.length} completed season${history.length===1?"":"s"} archived</p>${history.length?history.map(h=>`<details class="dynasty-archive"><summary><span>Season ${h.season} · ${esc(h.champion||"Champion unavailable")}</span><span>🏆</span></summary><div class="dynasty-archive-body">${h.runnerUp?`<p class="muted">Runner-up: ${esc(h.runnerUp)}</p>`:""}${h.finalScore?`<p class="muted">${esc(h.finalScore.home)} ${h.finalScore.homeScore}–${h.finalScore.awayScore} ${esc(h.finalScore.away)}</p>`:""}${awardCard(h.mvp,"FANTASY MVP · REGULAR SEASON")}${h.awards.map((p,i)=>awardCard(p,positions[i]+" OF THE YEAR")).join("")}${h.playoffMvp?awardCard(h.playoffMvp,"PLAYOFF FANTASY MVP"):""}<details><summary>Weekly award history</summary>${(h.weekly||[]).map(w=>`<div class="dynasty-week-archive"><b>Week ${w.week}${w.complete?"":" (partial)"}</b>${w.winners.filter(Boolean).map(p=>`<div class="dynasty-record-row"><span><small>${p.position}</small> ${esc(p.name)}</span><b>${p.points}</b></div>`).join("")}</div>`).join("")||'<div class="empty">No recorded weekly box scores.</div>'}</details><details><summary>Final standings</summary>${h.standings.map(t=>`<div class="dynasty-record-row"><b>${esc(t.name)}</b><span>${t.w}–${t.l}</span></div>`).join("")}</details></div></details>`).join(""):'<div class="empty">Your first completed season will be archived when the Super Bowl ends.</div>'}</div>
+ <div class="panel"><h2>League Records</h2><p class="muted">Full-PPR totals from archived seasons and the current season. Older missing stats cannot be reconstructed.</p>${bestSeason?awardCard(bestSeason,"MOST FPTS IN A SEASON · SEASON "+bestSeason.season):""}${bestGame?awardCard(bestGame,"BEST WEEKLY PERFORMANCE · SEASON "+bestGame.season+", WEEK "+bestGame.week):""}<h3>Career fantasy points</h3>${leaders.filter(p=>p.points!==0).map((p,i)=>`<div class="dynasty-record-row"><span>#${i+1} <b>${esc(p.name)}</b> <small>${p.position}</small></span><b>${p.points}</b></div>`).join("")||'<div class="empty">No career points recorded yet.</div>'}</div>`;
+}
+function futurePlayer(p){return {...p,points:0,last:0,stats:freshStats(),lastStats:{},weeklyStats:{},playoffStats:{}}}
+function makeDraftClass(){
+ const first=["Cameron","Jalen","Marcus","Devin","Noah","Malik","Isaiah","Roman","Miles","Jordan","Darius","Eli","Trey","Nolan","Caleb","Micah","Xavier","Jayden","Tyrell","Andre","Mason","Dante","Owen","Khalil"];
+ const last=["Hawthorne","Mercer","Rivers","Bennett","Langford","Cross","Holt","Whitaker","Banks","Hargrove","Sutton","Rhodes","Carter","Griffin","Ellison","Vance","Colson","Reed","Foster","Hendrix","Wallace","Vaughn","Hayes","Brooks"];
+ const used=new Set(state.teams.flatMap(t=>t.players.map(p=>p.name.toLowerCase())));
+ const prospects=[];
+ for(let i=0;i<48;i++){
+  let name;do{name=first[rand(0,first.length-1)]+" "+last[rand(0,last.length-1)]}while(used.has(name.toLowerCase()));
+  used.add(name.toLowerCase());const position=positions[i%4];
+  prospects.push({playerId:"rookie-"+(state.seasonNumber+1)+"-"+i,name,position,number:position==="QB"?rand(1,19):position==="RB"?rand(20,39):rand(80,89),rookieSeason:state.seasonNumber+1});
+ }
+ return prospects;
+}
+function beginOffseason(){
+ if(state.stage!=="Complete")return;
+ if(!state.offseason){
+  archiveCompletedSeason();
+  const order=[...state.teams].sort((a,b)=>a.w-b.w||b.l-a.l||a.players.reduce((n,p)=>n+p.points,0)-b.players.reduce((n,p)=>n+p.points,0)||a.id-b.id).map(t=>t.id);
+  const championId=state.bracket?.champion??state.teams.find(t=>t.name===state.champion)?.id;
+  if(order.includes(championId)){order.splice(order.indexOf(championId),1);order.push(championId)}
+  state.offseason={order,picks:[],prospects:makeDraftClass(),rosters:state.teams.map(t=>t.players.map(futurePlayer)),moves:[],tradeA:0,tradeB:1,tradePos:"QB"};
+ }
+ state.tab="Offseason";save();render();
+}
+function pickRookie(id){
+ const o=state.offseason;
+ if(state.stage!=="Complete"||!o||o.picks.length>=o.order.length)return;
+ const prospect=o.prospects.find(p=>p.playerId===id);
+ if(!prospect)return;
+ const teamId=o.order[o.picks.length],roster=o.rosters[teamId],slot=roster.findIndex(p=>p.position===prospect.position);
+ if(slot<0)return;
+ const former=roster[slot];
+ if(!confirm("Draft "+prospect.name+" ("+prospect.position+") to "+state.teams[teamId].name+"? This replaces "+former.name+" for next season only."))return;
+ const pick=o.picks.length+1;
+ roster[slot]=futurePlayer(prospect);
+ o.prospects=o.prospects.filter(p=>p.playerId!==id);
+ o.picks.push({pick,teamId,player:{...prospect},replaced:former.name});
+ o.moves.push({title:state.teams[teamId].name+" drafts "+prospect.name,detail:"Pick "+pick+" · "+prospect.position+" · replaces "+former.name+" on next season's roster."});
+ save();setNotice("Draft pick "+pick+" complete!");render();
+}
+function setTradeChoice(key,value){
+ const o=state.offseason;
+ if(!o||state.stage!=="Complete")return;
+ if(key==="tradePos"&&positions.includes(value))o[key]=value;
+ else if((key==="tradeA"||key==="tradeB")&&Number.isInteger(+value)&&state.teams[+value]){
+  o[key]=+value;
+  if(o.tradeA===o.tradeB)o[key==="tradeA"?"tradeB":"tradeA"]=state.teams.find(t=>t.id!==+value).id;
+ }else return;
+ save();render();
+}
+function executeTrade(){
+ const o=state.offseason;if(!o||state.stage!=="Complete"||o.tradeA===o.tradeB)return;
+ const a=o.rosters[o.tradeA],b=o.rosters[o.tradeB],pos=o.tradePos;
+ const ai=a.findIndex(p=>p.position===pos),bi=b.findIndex(p=>p.position===pos);
+ if(ai<0||bi<0)return;
+ const pa=a[ai],pb=b[bi],ta=state.teams[o.tradeA].name,tb=state.teams[o.tradeB].name;
+ if(!confirm("Trade "+pa.name+" ("+ta+") for "+pb.name+" ("+tb+") for next season?"))return;
+ [a[ai],b[bi]]=[pb,pa];
+ o.moves.push({title:ta+" and "+tb+" agree to a trade",detail:`${pa.name} joins ${tb}; ${pb.name} joins ${ta}. ${pos} swap.`});
+ save();setNotice("Trade complete! Next season's rosters updated.");render();
+}
+function offseasonView(){
+ if(state.stage!=="Complete")return `<div class="panel"><h2>Offseason & Draft</h2><p class="muted">Finish the Super Bowl to unlock next season's rookie draft and trades. Your current season is still in progress.</p></div>`;
+ if(!state.offseason)return `<div class="panel"><h2>Offseason · Season ${state.seasonNumber+1}</h2><p class="muted">Make one rookie pick per franchise in reverse regular-season standings (champion picks last). Swap players of the same position between franchises and keep four starters per team.</p><button class="gold" onclick="beginOffseason()">Open Offseason</button></div>`;
+ const o=state.offseason,done=o.picks.length>=o.order.length,team=done?null:state.teams[o.order[o.picks.length]];
+ const options=(id)=>state.teams.map(t=>`<option value="${t.id}" ${t.id===id?"selected":""}>${esc(t.name)}</option>`).join("");
+ const pa=o.rosters[o.tradeA].find(p=>p.position===o.tradePos),pb=o.rosters[o.tradeB].find(p=>p.position===o.tradePos);
+ return `<div class="panel"><h2>🏈 Season ${state.seasonNumber+1} Offseason</h2><p class="muted">Your completed season is archived. Draft and trade changes apply to next season only. Rookie performances use the same simulation as existing players.</p></div>
+ <div class="panel"><h2>Rookie Draft</h2><p class="muted">${o.picks.length} / 32 picks completed · worst record first, champion last</p>${done?'<div class="notice">Draft complete!</div>':`<div class="team-skin dynasty-onclock" style="${teamStyle(team)}"><small>ON THE CLOCK · PICK ${o.picks.length+1}</small><b>${esc(team.name)}</b></div><div class="field"><label for="draftProspect">AVAILABLE ROOKIES</label><select id="draftProspect">${positions.map(pos=>`<optgroup label="${pos}">${o.prospects.filter(p=>p.position===pos).map(p=>`<option value="${p.playerId}">${esc(p.name)} · #${p.number}</option>`).join("")}</optgroup>`).join("")}</select></div><button class="gold" onclick="pickRookie(document.getElementById('draftProspect').value)">Draft Rookie</button><details><summary>Current next-season roster</summary>${o.rosters[team.id].map(p=>`<div class="dynasty-record-row"><small>${p.position}</small><b>${esc(p.name)}</b></div>`).join("")}</details>`}
+ ${o.picks.length?`<details open><summary>Draft results</summary>${[...o.picks].reverse().map(p=>`<div class="dynasty-record-row"><span>#${p.pick} · ${esc(state.teams[p.teamId].name)}<small class="dynasty-block">${p.player.position} · ${esc(p.player.name)}</small></span></div>`).join("")}</details>`:""}</div>
+ <div class="panel"><h2>Player Trades</h2><p class="muted">Exchange two players at the same position. This keeps every team at one QB, RB, WR and TE.</p><div class="field"><label>TEAM A</label><select onchange="setTradeChoice('tradeA',this.value)">${options(o.tradeA)}</select></div><div class="field"><label>TEAM B</label><select onchange="setTradeChoice('tradeB',this.value)">${options(o.tradeB)}</select></div><div class="field"><label>POSITION</label><select onchange="setTradeChoice('tradePos',this.value)">${positions.map(p=>`<option ${p===o.tradePos?"selected":""}>${p}</option>`).join("")}</select></div><div class="notice">${esc(pa?.name||"")} ↔ ${esc(pb?.name||"")}</div><button class="gold" onclick="executeTrade()">Confirm Trade</button></div>
+ <div class="panel"><h2>Ready for next season?</h2><p class="muted">${done?"Draft complete.":"You can skip remaining draft picks."} Your updated rosters, team names and colors will carry over.</p><button class="gold" onclick="startNextSeason()">Start Season ${state.seasonNumber+1}</button></div>`;
+}
+function startNextSeason(){
+ if(state.stage!=="Complete")return;
+ const remaining=state.offseason?state.offseason.order.length-state.offseason.picks.length:32;
+ if(!confirm("Start Season "+(state.seasonNumber+1)+"? "+(remaining?remaining+" remaining rookie picks will be skipped. ":"")+"Current season results remain in History."))return;
+ archiveCompletedSeason();
+ commitNewSeason();
+}
+
 function wire(){let period=document.getElementById("leaderboardWeek");if(period)period.onchange=()=>{state.leaderboardWeek=/^\d+$/.test(period.value)?Number(period.value):period.value;save();render()};let c1=document.getElementById("color1"),c2=document.getElementById("color2");if(c1)c1.oninput=c1.onchange=saveTeamColors;if(c2)c2.oninput=c2.onchange=saveTeamColors;let s=document.getElementById("teamSelect");if(s)s.onchange=()=>{state.editTeam=+s.value;save();render()};let tn=document.getElementById("teamName");if(tn)tn.onchange=()=>{state.teams[state.editTeam??0].name=tn.value.trim()||"Unnamed Team";save();render()};document.querySelectorAll("[data-player-name]").forEach(el=>el.onchange=()=>{state.teams[state.editTeam??0].players[+el.dataset.playerName].name=el.value.trim()||"Unnamed Player";save()});document.querySelectorAll("[data-player-number]").forEach(el=>el.onchange=()=>{state.teams[state.editTeam??0].players[+el.dataset.playerNumber].number=Math.max(0,Math.min(99,+el.value||0));save()});let st=document.getElementById("saveTeam");if(st)st.onclick=()=>{saveTeamColors();let t=state.teams[state.editTeam??0];t.name=document.getElementById("teamName").value.trim()||"Unnamed Team";document.querySelectorAll("[data-player-name]").forEach(el=>t.players[+el.dataset.playerName].name=el.value.trim()||"Unnamed Player");document.querySelectorAll("[data-player-number]").forEach(el=>t.players[+el.dataset.playerNumber].number=Math.max(0,Math.min(99,+el.value||0)));save();setNotice("Team and player edits saved.");render()};document.querySelectorAll("[data-pos]").forEach(el=>el.onclick=()=>{state.position=el.dataset.pos;save();render()});let pa=document.getElementById("playA"),pb=document.getElementById("playB");if(pa)pa.onchange=()=>{state.playoffA=+pa.value;if(state.playoffA===state.playoffB)state.playoffB=state.teams.find(t=>t.id!==state.playoffA).id;save();render()};if(pb)pb.onchange=()=>{state.playoffB=+pb.value;save();render()};let wa=document.getElementById("winA"),wb=document.getElementById("winB");if(wa)wa.onclick=()=>playoffWin(+state.playoffA);if(wb)wb.onclick=()=>playoffWin(+state.playoffB)}
 render();
 if ("serviceWorker" in navigator) { window.addEventListener("load", () => navigator.serviceWorker.register("./sw.js").catch(() => {})); }
