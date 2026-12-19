@@ -587,6 +587,13 @@ button,nav button,.scorebug,.pos,.rank .ranknum{
 nav{top:40px}
 @keyframes ticker-ltr{from{transform:translateX(-50%)}to{transform:translateX(0)}}
 @media(prefers-reduced-motion:reduce){.ticker-track{animation:none;transform:none}.ticker-copy{display:none}.ticker-viewport{overflow-x:auto}.ticker-pause{display:none}}
+
+/* A full-contrast editor preview, independent of the subtle card watermarks. */
+.logo-full-preview{height:132px;border-radius:12px;background:#0d1929!important;display:block;margin:9px 0 5px}
+.logo-full-preview::before{width:min(85%,250px);right:auto;left:50%;transform:translate(-50%,-50%);opacity:1;mix-blend-mode:normal}
+.logo-editor-actions{display:grid;grid-template-columns:1fr;gap:7px;margin:10px 0}
+.logo-editor-actions button{width:100%;min-height:42px}
+#teamLogoUpload{font-size:13px;padding:9px;max-width:100%}
 </style>
 </head>
 <body>
@@ -721,7 +728,7 @@ function publishLogoVariant(variant,url){
  for(const [k,v] of Object.entries({"image":`url("${url}")`,"size":"100% 100%","offset":"0%"}))root.setProperty("--logo-"+k+"-"+variant,v);
  logoVariantCache.set(variant,true);
  // Limit memory while the color picker is dragged through many shades.
- while(logoVariantCache.size>64){
+ while(logoVariantCache.size>128){
   const stale=logoVariantCache.keys().next().value;logoVariantCache.delete(stale);
   for(const k of ["image","size","offset"])root.removeProperty("--logo-"+k+"-"+stale);
  }
@@ -758,16 +765,240 @@ function applyTeamLogoStyles(team){
   const css=teamStyle(team);
   // Only the franchise variables change; preserve existing layout declarations.
   css.split(";").filter(Boolean).forEach(part=>{const i=part.indexOf(":");if(i>0)node.style.setProperty(part.slice(0,i),part.slice(i+1))});
-  const key=logoNameKey(team.name),plan=logoRecolorPlan(team,team.name);
-  if(!plan){
-   // Remove variant-specific size when both colors return to the original palette.
-   node.style.removeProperty("--logo-bg-size");
-  }
+  
  }
+}
+
+// Offline franchise identity generator. No AI service, HTTP request or external
+// images are used. The seed, file override and colors persist with the team.
+const mascotThemes=[
+ ["Wolf",/\b(wolf|wolves|coyote|coyotes|husky|huskies|fox|foxes|hound|hounds|dogs?|jackals?)\b/],
+ ["Big Cat",/\b(lions?|tigers?|panthers?|jaguars?|cougars?|wildcats?|leopards?|bobcats?|cats?|pumas?)\b/],
+ ["Bear",/\b(bears?|grizzlies|grizzly|bruins?)\b/],
+ ["Bird of Prey",/\b(eagles?|hawks?|falcons?|ravens?|owls?|condors?|ospreys?|vultures?|birds?|seahawks?)\b/],
+ ["Bull",/\b(bulls?|bisons?|buffalo|buffaloes|bulls?|rams?|longhorns?|oxen|rhinoceros|rhinos?)\b/],
+ ["Stallion",/\b(stallions?|broncos?|mustangs?|horses?|chargers?|colts?|racers?)\b/],
+ ["Reptile",/\b(crocs?|crocodiles?|gators?|alligators?|vipers?|snakes?|cobras?|dragons?|lizards?|serpents?|rattlers?)\b/],
+ ["Shark",/\b(sharks?|orcas?|dolphins?|whales?|barracudas?|marlins?)\b/],
+ ["Storm",/\b(storms?|thunder|lightning|surge|cyclones?|hurricanes?|tornad[oe]s?|bolts?|tempests?|typhoons?)\b/],
+ ["Flame",/\b(fire|flames?|blaze|inferno|heat|suns?|sun devils?|phoenix|scorchers?)\b/],
+ ["Crown",/\b(kings?|queens?|royals?|monarchs?|barons?|princes?|emperors?|crowns?)\b/],
+ ["Warrior",/\b(knights?|trojans?|spartans?|vikings?|warriors?|titans?|raiders?|gladiators?|sentinels?)\b/],
+ ["Anchor",/\b(mariners?|sailors?|privateers?|pirates?|captains?|admirals?|navy|anchors?|buccaneers?|corsairs?)\b/],
+ ["Mountain",/\b(mountains?|mountaineers?|pioneers?|rockies|avalanche|icemen|glaciers?|ice|frost|blizzards?)\b/],
+ ["Express",/\b(express|trains?|rail|railroad|locomotives?|steamers?)\b/],
+ ["Flight",/\b(pilots?|jets?|rockets?|sonics?|aviators?|flyers?|bombers?|wings?|arrows?)\b/],
+ ["Forest",/\b(greens?|trees?|lumberjacks?|maples?|oaks?|forest|pines?|woods?|timber)\b/],
+ ["Star",/\b(stars?|patriots?|astronauts?|defenders?|rebels?|legends?|aces?)\b/],
+ ["City",/\b(skyscrapers?|scrapers?|towers?|metropolis|city|iron|steelers?|steel|coppers?)\b/],
+ ["Archer",/\b(archers?|bowmen|bowman|hunters?|poachers?|rangers?)\b/]
+];
+function mascotTheme(name){
+ const n=String(name||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/[^a-z0-9 ]/g," ");
+ return mascotThemes.find(([,re])=>re.test(n))?.[0]||"Monogram";
+}
+function logoHash(value){
+ let h=2166136261;for(const c of String(value)){h=Math.imul(h^c.charCodeAt(0),16777619)}return (h>>>0);
+}
+function currentLogoOverride(team,name=team?.name){
+ const v=team?.logoOverride;return v&&v.key===logoNameKey(name)?v:null;
+}
+function validLogoUpload(uri){
+ return typeof uri==="string"&&uri.length<=48000&&/^data:image\/(?:png|webp|jpeg);base64,[A-Za-z0-9+/=]+$/.test(uri);
+}
+function generatedLogoPlan(team,name){
+ const key=logoNameKey(name),o=currentLogoOverride(team,name),colors=teamColors(team);
+ const custom=Object.prototype.hasOwnProperty.call(customFranchiseLogos,key);
+ if(o?.type==="upload"&&validLogoUpload(o.image))return {type:"upload",image:o.image,variant:"up-"+logoHash(o.image).toString(36)};
+ if(custom&&o?.type!=="generated")return null;
+ const seed=Number.isInteger(o?.seed)?o.seed:0,theme=mascotTheme(name),hash=logoHash(key+"|"+seed);
+ return {type:"generated",name,theme,seed,hash,crestVariant:(logoHash(key)+seed)%4,colors,variant:"gen-"+hash.toString(36)+"-"+colors.map(c=>c.slice(1)).join("-")};
+}
+function drawGeneratedLogo(canvas,plan){
+ canvas.width=320;canvas.height=208;
+ const ctx=canvas.getContext("2d");if(!ctx)return false;
+ ctx.clearRect(0,0,320,208);ctx.save();
+ ctx.translate(56,0);ctx.scale(208/256,208/256);
+ const [a,b]=plan.colors,ink="#08111e",white="#f0f4f8",variant=plan.crestVariant;
+ function path(points,fill,stroke=ink,lw=5){
+  ctx.beginPath();points.forEach(([x,y],i)=>i?ctx.lineTo(x,y):ctx.moveTo(x,y));ctx.closePath();if(fill){ctx.fillStyle=fill;ctx.fill()}if(stroke){ctx.strokeStyle=stroke;ctx.lineWidth=lw;ctx.lineJoin="round";ctx.stroke()}
+ }
+ function line(points,color,width=7){
+  ctx.beginPath();points.forEach(([x,y],i)=>i?ctx.lineTo(x,y):ctx.moveTo(x,y));ctx.strokeStyle=color;ctx.lineWidth=width;ctx.lineJoin="round";ctx.lineCap="round";ctx.stroke()
+ }
+ function circle(x,y,r,fill,stroke,lw=5){ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.fillStyle=fill;ctx.fill();if(stroke){ctx.strokeStyle=stroke;ctx.lineWidth=lw;ctx.stroke()}}
+ function star(x,y,r,fill,stroke=ink){const p=Array.from({length:10},(_,i)=>{const t=-Math.PI/2+i*Math.PI/5,R=i%2?r*.44:r;return[x+Math.cos(t)*R,y+Math.sin(t)*R]});path(p,fill,stroke,4)}
+ function accent(){
+  if(variant===0){line([[42,183],[91,210],[164,210],[214,183]],b,8)}
+  if(variant===1){star(128,211,12,b,ink)}
+  if(variant===2){line([[35,117],[58,128],[35,139]],b,8);line([[221,117],[198,128],[221,139]],b,8)}
+  if(variant===3){line([[82,215],[128,229],[174,215]],b,8)}
+ }
+ // Four original badge silhouettes vary automatically with the name and seed.
+ const badgeShapes=[
+  [[128,10],[226,46],[222,155],[190,207],[128,245],[66,207],[34,155],[30,46]],
+  [[128,9],[196,27],[240,86],[240,161],[196,229],[128,247],[60,229],[16,161],[16,86],[60,27]],
+  [[128,12],[231,40],[240,122],[218,176],[128,246],[38,176],[16,122],[25,40]],
+  [[128,8],[236,77],[233,178],[128,248],[23,178],[20,77]]
+ ];
+ const badge=badgeShapes[variant];path(badge,ink,white,8);path(badge.map(([x,y])=>[128+(x-128)*.89,128+(y-128)*.89]),a,b,7);
+ // Inner field gives even dark-on-dark team colors a readable mascot edge.
+ path([[128,38],[208,65],[200,160],[181,195],[128,222],[75,195],[56,160],[48,65]],ink,null);
+ accent();
+ ctx.save();
+ // Some mascot profiles face either direction, without mirroring monograms.
+ if(["Bird of Prey","Stallion","Reptile","Shark","Flight","Express"].includes(plan.theme)&&(plan.hash&1)){ctx.translate(256,0);ctx.scale(-1,1)}
+ switch(plan.theme){
+ case "Wolf":
+  path([[61,62],[96,83],[128,71],[160,83],[195,62],[182,117],[196,142],[174,181],[128,212],[82,181],[60,142],[74,117]],a,white,5);
+  path([[78,80],[98,96],[82,114]],b);path([[178,80],[158,96],[174,114]],b);
+  path([[80,137],[111,145],[128,161],[145,145],[176,137],[160,183],[128,202],[96,183]],b);
+  path([[111,169],[145,169],[128,185]],ink);line([[81,125],[109,132]],white,7);line([[147,132],[175,125]],white,7);break;
+ case "Big Cat":
+  path([[67,98],[69,66],[97,65],[112,82],[144,82],[159,65],[187,66],[189,98],[203,133],[184,173],[128,211],[72,173],[53,133]],a,white,5);
+  path([[80,146],[110,138],[128,150],[146,138],[176,146],[160,185],[128,204],[96,185]],b);
+  line([[76,116],[103,123]],white,7);line([[153,123],[180,116]],white,7);path([[112,155],[144,155],[128,172]],ink);path([[119,173],[106,191],[125,182],[128,194],[131,182],[150,191],[137,173]],white);break;
+ case "Bear":
+  circle(80,86,24,a,white,5);circle(176,86,24,a,white,5);
+  path([[60,112],[79,80],[128,68],[177,80],[196,112],[188,161],[159,194],[128,211],[97,194],[68,161]],a,white,5);
+  path([[87,150],[105,133],[151,133],[169,150],[155,192],[128,205],[101,192]],b);
+  line([[77,122],[103,130]],white,8);line([[153,130],[179,122]],white,8);path([[111,148],[145,148],[128,165]],ink);path([[112,176],[144,176],[137,193],[119,193]],ink);break;
+ case "Bird of Prey":
+  path([[48,80],[95,56],[150,66],[192,98],[211,121],[180,138],[190,162],[156,195],[95,210],[108,177],[71,170],[91,147],[55,138],[78,119]],a,white,6);
+  path([[82,99],[142,79],[190,109],[149,124],[174,133],[138,155],[108,146]],b);
+  path([[177,106],[211,121],[178,148],[183,128],[155,122]],white);
+  line([[143,103],[170,107]],ink,9);line([[78,151],[119,161],[101,185]],white,6);break;
+ case "Bull":
+  path([[128,88],[154,78],[180,92],[205,73],[220,48],[225,91],[208,122],[181,132],[174,173],[151,206],[105,206],[82,173],[75,132],[48,122],[31,91],[36,48],[51,73],[76,92],[102,78]],a,white,5);
+  path([[36,48],[50,78],[79,101],[62,115],[39,95]],b);path([[220,48],[206,78],[177,101],[194,115],[217,95]],b);
+  path([[100,162],[156,162],[164,184],[144,207],[112,207],[92,184]],b);line([[90,130],[111,140]],white,7);line([[145,140],[166,130]],white,7);circle(111,181,5,ink);circle(145,181,5,ink);break;
+ case "Stallion":
+  path([[67,181],[71,126],[91,83],[105,54],[129,83],[153,58],[160,93],[190,112],[202,150],[185,177],[154,170],[145,192],[112,212],[122,178],[92,198]],a,white,5);
+  path([[92,94],[110,79],[119,112],[95,149],[74,175]],b);path([[149,118],[190,122],[200,150],[179,165],[151,152]],b);
+  line([[149,111],[169,121]],ink,8);circle(183,143,4,ink);line([[84,147],[101,128],[97,112]],white,5);break;
+ case "Reptile":
+  path([[48,98],[79,80],[108,92],[134,74],[165,89],[194,80],[211,107],[199,132],[214,156],[193,180],[147,181],[119,207],[75,190],[95,166],[51,151],[67,133]],a,white,5);
+  path([[82,124],[132,111],[199,122],[185,139],[126,146],[103,162]],b);
+  line([[127,106],[151,112]],white,7);path([[126,151],[200,143],[191,164],[152,167]],ink);
+  for(let j=0;j<4;j++)path([[141+j*13,151],[148+j*13,162],[153+j*13,150]],white,null);break;
+ case "Shark":
+  path([[48,135],[91,104],[120,100],[145,59],[156,107],[195,119],[211,145],[194,174],[148,184],[113,171],[83,198],[78,166],[45,181],[62,150]],a,white,5);
+  path([[89,148],[146,140],[205,146],[191,171],[148,184],[113,171]],b);
+  line([[165,130],[185,134]],ink,8);path([[165,154],[203,148],[190,165]],ink);path([[174,153],[180,162],[185,152],[190,160],[195,151]],white,null);line([[128,117],[135,135]],white,5);break;
+ case "Storm":
+  path([[51,95],[76,68],[107,68],[124,51],[166,60],[192,87],[211,99],[208,128],[179,145],[73,145],[48,127]],a,white,5);
+  path([[126,95],[171,95],[145,131],[173,131],[99,211],[118,150],[88,150]],b,white,5);break;
+ case "Flame":
+  path([[128,38],[153,76],[149,103],[178,79],[199,129],[190,174],[165,204],[128,222],[91,204],[64,174],[57,140],[72,108],[88,80],[99,111],[119,86]],a,white,5);
+  path([[127,105],[151,133],[145,149],[168,145],[157,182],[128,207],[101,182],[93,154],[111,164]],b);path([[127,154],[145,181],[128,201],[113,181]],white,null);break;
+ case "Crown":
+  path([[47,82],[91,116],[128,57],[165,116],[209,82],[190,176],[66,176]],a,white,5);
+  path([[67,154],[189,154],[185,184],[71,184]],b);star(128,130,19,b);circle(52,83,8,b,white,3);circle(204,83,8,b,white,3);circle(128,57,8,b,white,3);break;
+ case "Warrior":
+  path([[128,50],[176,76],[197,122],[182,160],[165,203],[128,214],[91,203],[74,160],[59,122],[80,76]],a,white,5);
+  path([[128,59],[128,203],[103,184],[93,151],[77,118],[100,82]],b);path([[81,119],[124,130],[128,159],[132,130],[175,119],[168,141],[143,150],[143,183],[128,201],[113,183],[113,150],[88,141]],ink,white,4);line([[128,63],[128,110]],white,6);break;
+ case "Anchor":
+  circle(128,65,18,b,white,6);circle(128,65,7,ink);
+  path([[118,84],[138,84],[138,164],[165,157],[180,137],[167,137],[196,111],[204,149],[190,144],[173,181],[128,214],[83,181],[66,144],[52,149],[60,111],[89,137],[76,137],[91,157],[118,164]],a,white,5);
+  path([[87,102],[169,102],[169,114],[87,114]],b,white,4);break;
+ case "Mountain":
+  path([[45,180],[89,101],[107,122],[142,53],[211,180],[190,200],[64,200]],a,white,5);
+  path([[107,122],[142,53],[174,113],[150,103],[138,123],[125,107]],white,ink,4);
+  path([[48,180],[92,145],[131,178],[159,149],[209,180],[190,200],[64,200]],b);break;
+ case "Express":
+  path([[48,165],[70,117],[114,90],[179,81],[209,102],[209,158],[177,178],[80,180],[49,197]],a,white,5);
+  path([[136,101],[183,93],[197,108],[197,135],[136,135]],b);path([[139,147],[200,147],[190,163],[139,166]],white);line([[69,135],[119,135]],b,9);line([[62,154],[114,154]],white,5);circle(103,177,14,ink,white,4);circle(168,177,14,ink,white,4);break;
+ case "Flight":
+  path([[40,92],[91,104],[127,48],[145,104],[215,92],[186,126],[145,139],[182,188],[138,173],[128,211],[118,173],[74,188],[111,139],[70,126]],a,white,5);
+  path([[128,62],[140,118],[128,167],[116,118]],b);line([[58,104],[102,117]],b,6);line([[154,117],[198,104]],b,6);break;
+ case "Forest":
+  path([[128,44],[141,72],[166,59],[167,95],[199,85],[186,126],[211,143],[166,171],[153,200],[128,185],[103,200],[90,171],[45,143],[70,126],[57,85],[89,95],[90,59],[115,72]],a,white,5);
+  line([[128,74],[128,213]],b,10);line([[128,135],[89,112]],b,7);line([[128,151],[169,123]],b,7);break;
+ case "Star":
+  star(128,127,81,a,white);star(128,127,48,b,ink);star(128,127,20,white,ink);break;
+ case "City":
+  path([[48,195],[48,120],[78,105],[78,194],[96,194],[96,83],[128,43],[160,83],[160,194],[178,194],[178,105],[208,120],[208,195]],a,white,5);
+  path([[109,91],[128,65],[147,91],[147,184],[109,184]],b);line([[128,86],[128,171]],white,6);line([[58,134],[68,129]],b,5);line([[188,129],[198,134]],b,5);break;
+ case "Archer":
+  path([[63,55],[95,78],[155,188],[162,220],[131,197],[71,91]],a,white,5);
+  path([[193,55],[161,78],[101,188],[94,220],[125,197],[185,91]],b,white,5);
+  line([[58,192],[198,64]],white,8);path([[177,63],[211,48],[199,84]],b,ink,4);break;
+ default:{
+  const words=String(plan.name||"").toUpperCase().match(/[A-Z0-9]+/g)||["X"];
+  const letters=words.length>1?words[0][0]+words[words.length-1][0]:words[0].slice(0,2);
+  ctx.font="900 italic 104px system-ui, sans-serif";ctx.textAlign="center";ctx.textBaseline="middle";ctx.lineJoin="round";
+  ctx.strokeStyle=white;ctx.lineWidth=13;ctx.strokeText(letters,128,126,153);
+  ctx.strokeStyle=ink;ctx.lineWidth=7;ctx.strokeText(letters,128,126,153);ctx.fillStyle=b;ctx.fillText(letters,128,126,153);
+  line([[69,184],[187,184]],a,8);break;
+ }}
+ ctx.restore();ctx.restore();return true;
+}
+function autoLogoStyle(team,name,plan){
+ if(!plan)return "";
+ if(typeof document==="undefined"||!document.documentElement?.style)return "";
+ if(logoVariantCache.has(plan.variant)){logoVariantCache.delete(plan.variant);logoVariantCache.set(plan.variant,true)}else{
+  try{
+   if(plan.type==="upload")publishLogoVariant(plan.variant,plan.image);
+   else{const canvas=document.createElement("canvas");if(drawGeneratedLogo(canvas,plan))publishLogoVariant(plan.variant,canvas.toDataURL("image/png"));}
+  }catch(e){return "";}
+ }
+ return `;--logo-display:block;--logo-image:var(--logo-image-${plan.variant},none);--logo-bg-size:100% 100%;--logo-x:0%;--logo-y:0%;--logo-aspect:320 / 208`;
+}
+function regenerateTeamLogo(){
+ const t=state.teams[state.editTeam??0];if(!t)return;
+ logoUploadTokens.set(t.id,(logoUploadTokens.get(t.id)||0)+1);
+ const old=currentLogoOverride(t),seed=(Number.isInteger(old?.seed)?old.seed:0)+1,previous=t.logoOverride;
+ t.logoOverride={key:logoNameKey(t.name),type:"generated",seed};
+ try{save()}catch(e){if(previous)t.logoOverride=previous;else delete t.logoOverride;setNotice("Could not save the new logo. Your previous logo is unchanged.");return}
+ setNotice("New "+mascotTheme(t.name).toLowerCase()+" emblem generated!");render();
+}
+function restoreTeamLogo(){
+ const t=state.teams[state.editTeam??0];if(!t)return;
+ logoUploadTokens.set(t.id,(logoUploadTokens.get(t.id)||0)+1);
+ const prior=t.logoOverride;delete t.logoOverride;
+ try{save()}catch(e){if(prior)t.logoOverride=prior;setNotice("Could not restore the logo.");return}
+ setNotice("Automatic franchise logo restored.");render();
+}
+const logoUploadTokens=new Map();
+function uploadTeamLogo(input){
+ const file=input?.files?.[0],team=state.teams[state.editTeam??0];if(!file||!team)return;
+ if(!/^image\/(png|jpeg|webp|gif|avif|heic|heif)$/i.test(file.type)||file.size>20*1024*1024){setNotice("Choose a PNG, JPEG, WebP or supported photo under 20 MB.");input.value="";return}
+ const id=team.id,key=logoNameKey(team.name),token=(logoUploadTokens.get(id)||0)+1;
+ logoUploadTokens.set(id,token);
+ const url=URL.createObjectURL(file),img=new Image();
+ img.onload=()=>{
+  try{
+   if(logoUploadTokens.get(id)!==token||state.teams[id]!==team||logoNameKey(team.name)!==key)return;
+   if(!img.naturalWidth||!img.naturalHeight)throw new Error("Invalid image");
+   let encoded="";
+   for(const w of [320,240,160,120]){
+    const canvas=document.createElement("canvas");canvas.width=w;canvas.height=Math.round(w*208/320);const ctx=canvas.getContext("2d");
+    const fit=Math.min(canvas.width/img.naturalWidth,canvas.height/img.naturalHeight),iw=img.naturalWidth*fit,ih=img.naturalHeight*fit;
+    ctx.drawImage(img,(canvas.width-iw)/2,(canvas.height-ih)/2,iw,ih);
+    encoded=canvas.toDataURL("image/webp",.8);
+    if(validLogoUpload(encoded))break;
+   }
+   if(!validLogoUpload(encoded))throw new Error("Image too large");
+   const old=team.logoOverride;
+   team.logoOverride={key,type:"upload",image:encoded};
+   try{save()}catch(e){if(old)team.logoOverride=old;else delete team.logoOverride;throw e;}
+   setNotice("Custom photo logo saved!");render();
+  }catch(e){setNotice("Could not save this image. Try a smaller PNG or JPEG.")}
+  finally{URL.revokeObjectURL(url)}
+ };
+ img.onerror=()=>{URL.revokeObjectURL(url);setNotice("This image format could not be opened. Try a PNG or JPEG.")};
+ img.src=url;input.value="";
+}
+function teamLogoEditor(team){
+ const plan=generatedLogoPlan(team,team.name),o=currentLogoOverride(team);
+ const label=plan?.type==="upload"?"Uploaded logo · original image colors":plan?.type==="generated"?plan.theme+" · generated from team name & colors":"Approved original franchise logo";
+ return `<h3 style="margin-top:18px">Franchise logo</h3><div class="team-skin logo-full-preview" style="${teamStyle(team)}" aria-label="${esc(label)}"></div><small>${esc(label)}</small><div class="logo-editor-actions"><button class="secondary" onclick="regenerateTeamLogo()">↻ Regenerate Logo</button>${o?`<button class="secondary" onclick="restoreTeamLogo()">Restore Automatic Logo</button>`:""}</div><div class="field"><label for="teamLogoUpload">UPLOAD YOUR OWN LOGO</label><input id="teamLogoUpload" type="file" accept="image/png,image/jpeg,image/webp,image/gif,image/avif,image/heic,image/heif" onchange="uploadTeamLogo(this)"></div>`;
 }
 
 function franchiseLogoStyle(name,team){
  const key=logoNameKey(name);
+ const auto=team?generatedLogoPlan(team,name):null;
+ if(auto)return autoLogoStyle(team,name,auto);
  const entry=Object.prototype.hasOwnProperty.call(customFranchiseLogos,key)?customFranchiseLogos[key]:null;
  if(!entry)return "";
  const [sheet,x,y,h]=entry,plan=logoRecolorPlan(team,name);
@@ -779,7 +1010,7 @@ function franchiseLogoStyle(name,team){
 function teamStyle(team){const [a,b]=teamColors(team);return `--team-a:${a};--team-b:${b};--team-bg-a:${readableColor(a)};--team-bg-b:${readableColor(b)}${franchiseLogoStyle(team?.name,team)}`}
 
 function colorPreview(team){const [a,b]=teamColors(team);return `<div class="team-preview team-skin" id="teamColorPreview" style="${teamStyle(team)}"><b>${esc(team.name)}</b><div class="swatch-pair"><i id="swatch1" style="background:${a}"></i><i id="swatch2" style="background:${b}"></i></div></div>`}
-function teamColorEditor(team){const [a,b]=teamColors(team);return `<h3 style="margin-top:18px">Team colors</h3><small>Changing either team color also recolors its custom logo.</small><div class="color-options"><div class="field"><label for="color1">PRIMARY COLOR</label><input type="color" id="color1" value="${a}"></div><div class="field"><label for="color2">SECONDARY COLOR</label><input type="color" id="color2" value="${b}"></div></div>${colorPreview(team)}`}
+function teamColorEditor(team){const [a,b]=teamColors(team);return `<h3 style="margin-top:18px">Team colors</h3><small>Team colors automatically update generated and approved franchise logos. Uploaded images retain their original colors.</small><div class="color-options"><div class="field"><label for="color1">PRIMARY COLOR</label><input type="color" id="color1" value="${a}"></div><div class="field"><label for="color2">SECONDARY COLOR</label><input type="color" id="color2" value="${b}"></div></div>${colorPreview(team)}${teamLogoEditor(team)}`}
 function saveTeamColors(){const t=state.teams[state.editTeam??0],a=document.getElementById("color1"),b=document.getElementById("color2");if(!a||!b)return;const defaults=teamColors(t),next=[safeColor(a.value,defaults[0]),safeColor(b.value,defaults[1])];rememberLogoBase(t,defaults,next);t.color1=next[0];t.color2=next[1];save();applyTeamLogoStyles(t);const preview=document.getElementById("teamColorPreview"),s1=document.getElementById("swatch1"),s2=document.getElementById("swatch2");if(preview?.style){preview.style.setProperty("--team-a",t.color1);preview.style.setProperty("--team-b",t.color2);preview.style.setProperty("--team-bg-a",readableColor(t.color1));preview.style.setProperty("--team-bg-b",readableColor(t.color2))}if(s1?.style)s1.style.background=t.color1;if(s2?.style)s2.style.background=t.color2}
 
 function fantasyPoints(s,pos){
