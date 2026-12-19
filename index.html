@@ -120,23 +120,74 @@ function sorted(){return [...state.teams].sort((a,b)=>b.w-a.w||a.l-b.l||a.name.l
 
 function matchIds(){return currentMatch()}
 function rand(min,max){return Math.floor(Math.random()*(max-min+1))+min}
+// Football-shaped distributions: variable workload, efficiency, short plays,
+// explosive plays and red-zone opportunities. Each completed pass belongs to
+// one receiver, so the tracked receiver stats always reconcile to the QB.
+function clamp(n,min,max){return Math.max(min,Math.min(max,n))}
+function normal(mean,sd){
+ let n=0;
+ for(let i=0;i<6;i++)n+=Math.random();
+ return mean+sd*(n-3)*Math.SQRT2;
+}
+function receivingGain(pos){
+ const roll=Math.random();
+ if(pos==="TE"){
+  if(roll<.76)return rand(0,11);
+  if(roll<.96)return rand(12,24);
+  if(roll<.995)return rand(25,40);
+  return rand(41,65);
+ }
+ if(roll<.70)return rand(0,13);
+ if(roll<.93)return rand(14,24);
+ if(roll<.985)return rand(25,42);
+ return rand(43,75);
+}
+function rushingGain(){
+ const roll=Math.random();
+ if(roll<.17)return rand(-3,0);
+ if(roll<.76)return rand(1,5);
+ if(roll<.95)return rand(6,12);
+ if(roll<.993)return rand(13,24);
+ return rand(25,65);
+}
 function simulateTeam(team){
  const [qb,rb,wr,te]=team.players;
- const passYds=rand(145,365), rushYds=rand(65,190);
- const passTD=rand(0,3), rushTD=rand(0,2), interceptions=rand(0,2);
- const totalPassTD=passTD;
- const wrShare=rand(42,68)/100, teShare=rand(14,30)/100;
- const wrYds=Math.round(passYds*wrShare), teYds=Math.round(passYds*teShare);
- const otherYds=Math.max(0,passYds-wrYds-teYds);
- const wrTD=Math.min(totalPassTD,rand(0,totalPassTD));
- const teTD=Math.min(totalPassTD-wrTD,rand(0,totalPassTD-wrTD));
- const rbTD=rushTD;
- const wrRec=Math.max(1,Math.round(wrYds/rand(10,15)));
- const teRec=Math.max(1,Math.round(teYds/rand(8,13)));
- const qbStats={passYds,passTD,int:interceptions};
- const rbStats={rushYds,rushTD:rbTD,carries:rand(12,25)};
- const wrStats={rec:wrRec,recYds:wrYds,recTD:wrTD};
- const teStats={rec:teRec,recYds:teYds,recTD:teTD};
+ // A shared offensive environment links passing volume, success and scoring.
+ const form=normal(0,1);
+ const attempts=Math.round(clamp(normal(33,7)+form*2,9,55));
+ const completionRate=clamp(normal(.64,.075)+form*.025,.37,.85);
+ const wrShare=clamp(normal(.27,.085),.025,.54);
+ const teShare=clamp(normal(.16,.065),.015,.34);
+ const tdRate=clamp(normal(.067,.023)+form*.012,.015,.15);
+ const intRate=clamp(normal(.063,.027)-form*.008,.01,.16);
+ const qbStats={passYds:0,passTD:0,int:0};
+ const wrStats={rec:0,recYds:0,recTD:0};
+ const teStats={rec:0,recYds:0,recTD:0};
+ for(let i=0;i<attempts;i++){
+  if(Math.random()>=completionRate){
+   if(Math.random()<intRate)qbStats.int++;
+   continue;
+  }
+  const target=Math.random();
+  const receiver=target<wrShare?wrStats:target<wrShare+teShare?teStats:null;
+  const gain=receivingGain(receiver===teStats?"TE":"WR");
+  const td=gain>0&&qbStats.passTD<6&&Math.random()<tdRate;
+  qbStats.passYds+=gain;
+  if(td)qbStats.passTD++;
+  if(receiver){
+   receiver.rec++;
+   receiver.recYds+=gain;
+   if(td)receiver.recTD++;
+  }
+ }
+ const carries=Math.round(clamp(normal(16,5.5)+form*1.1,2,34));
+ const rushTdRate=clamp(normal(.035,.014)+form*.008,.008,.08);
+ const rbStats={rushYds:0,rushTD:0,carries};
+ for(let i=0;i<carries;i++){
+  const gain=rushingGain();
+  rbStats.rushYds+=gain;
+  if(gain>0&&rbStats.rushTD<4&&Math.random()<rushTdRate)rbStats.rushTD++;
+ }
  const items=[[qb,qbStats],[rb,rbStats],[wr,wrStats],[te,teStats]];
  items.forEach(([p,s])=>{
   p.lastStats=s; p.last=fantasyPoints(s,p.position);
@@ -181,7 +232,7 @@ function reset(){
 function seasonControls(){return `<div class="panel"><div class="row"><div><h3 style="margin:0 0 5px">Season management</h3><small>Reset results, keep teams and players.</small></div><button class="secondary" onclick="reset()">Start New Season</button></div></div>`}
 function render(){document.getElementById("weekStat").textContent=state.stage==="Regular Season"?state.week+" / 17":state.stage==="Complete"?"FINAL":"PLAYOFFS";document.getElementById("gamesStat").textContent=state.results.length;document.getElementById("nav").innerHTML=tabs.map(t=>`<button class="${state.tab===t?"active":""}" data-tab="${t}">${t}</button>`).join("");document.querySelectorAll("[data-tab]").forEach(b=>b.onclick=()=>go(b.dataset.tab));let v=document.getElementById("view");if(state.tab==="Game Center")v.innerHTML=gameView();else if(state.tab==="Teams")v.innerHTML=teamsView();else if(state.tab==="Leaderboards")v.innerHTML=leaderView();else if(state.tab==="Standings")v.innerHTML=standingsView();else if(state.tab==="Results")v.innerHTML=resultsView();else v.innerHTML=playoffsView();wire()}
 function gameView(){if(state.stage!=="Regular Season")return `<div class="panel"><h2>🏆 ${esc(state.stage)}</h2><p class="muted">${state.stage==="Complete"?"Season champion:":"Postseason mode is ready."}</p>${state.stage==="Complete"?`<h2>${esc(state.champion)}</h2><button class="gold" onclick="reset()">Start New Season</button>`:`<button onclick="go('Playoffs')">Open Playoff Center</button>`}</div>${state.stage==="Complete"?"":seasonControls()}`;let [h,a]=matchIds(),home=state.teams[h],away=state.teams[a];return `<div class="panel"><div class="row"><div><div class="section-kicker">Sunday broadcast · Regular season</div><h2>WEEK ${state.week}</h2></div><span class="pill">MATCHUP ${state.game+1} / 16</span></div><div class="scorebug"><span>${esc(away.name)}</span><span class="clock">PRE-GAME</span><span>${esc(home.name)}</span></div><div class="match"><div><div class="teamname">${esc(home.name)}</div><small>HOME</small></div><div class="vs">VS</div><div><div class="teamname">${esc(away.name)}</div><small>AWAY</small></div></div><div class="broadcast-field"><div class="field-hash"><span>10</span><span>20</span><span>30</span><span>40</span><span>50</span><span>40</span><span>30</span><span>20</span><span>10</span></div><i class="field-player home" style="left:22%;top:55%"></i><i class="field-player home" style="left:31%;top:38%"></i><i class="field-player home" style="left:39%;top:63%"></i><i class="field-player home" style="left:46%;top:43%"></i><i class="field-player home" style="left:56%;top:58%"></i><i class="field-player away" style="left:29%;top:24%"></i><i class="field-player away" style="left:39%;top:30%"></i><i class="field-player away" style="left:50%;top:23%"></i><i class="field-player away" style="left:61%;top:31%"></i><i class="field-player away" style="left:70%;top:25%"></i><i class="field-ball"></i><div class="field-overlay"><span>🏈 3D FIELD VIEW</span><span>READY FOR KICKOFF</span></div></div><p class="muted">Commissioner mode: choose the winner. The simulation generates connected passing, rushing and receiving box scores for both teams, then calculates fantasy points from those stats.</p><div class="actions"><button onclick="playGame(${h})">🏆 ${esc(home.name)} WINS</button><button class="secondary" onclick="playGame(${a})">🏆 ${esc(away.name)} WINS</button></div></div>${seasonControls()}<div class="panel"><div class="section-kicker">Around the league</div><h3>Latest player performances</h3>${latestStats()}</div>`}
-function latestStats(){let played=state.teams.filter(t=>t.players.some(p=>p.last>0));if(!played.length)return '<div class="empty">No games played yet.</div>';return played.map(t=>t.players.map(p=>`<div class="row" style="padding:7px 0;border-bottom:1px solid var(--line)"><span><b>${esc(p.name)}</b><small> · ${p.position} · ${esc(t.name)}</small></span><b>${p.last} pts</b></div><small>${statLine({stats:p.lastStats},p.position)}</small>`).join("")).join("")}
+function latestStats(){let played=state.teams.filter(t=>t.players.some(p=>Object.keys(p.lastStats||{}).length>0||p.last!==0));if(!played.length)return '<div class="empty">No games played yet.</div>';return played.map(t=>t.players.map(p=>`<div class="row" style="padding:7px 0;border-bottom:1px solid var(--line)"><span><b>${esc(p.name)}</b><small> · ${p.position} · ${esc(t.name)}</small></span><b>${p.last} pts</b></div><small>${statLine({stats:p.lastStats},p.position)}</small>`).join("")).join("")}
 function teamsView(){let id=+(state.editTeam??0),t=state.teams[id];return `<div class="panel"><h2>Team & Player Editor</h2><div class="field"><label>SELECT FRANCHISE</label><select id="teamSelect">${state.teams.map(x=>`<option value="${x.id}" ${x.id===id?"selected":""}>${esc(x.name)}</option>`).join("")}</select></div><div class="field"><label>TEAM NAME</label><input id="teamName" value="${esc(t.name)}"></div><div class="row"><span class="pill">${t.w} WINS</span><span class="pill">${t.l} LOSSES</span></div><h3 style="margin-top:18px">Starting lineup</h3>${t.players.map((p,j)=>`<div class="player"><span class="pos">${p.position}</span><input aria-label="${p.position} player name" data-player-name="${j}" value="${esc(p.name)}"><input aria-label="Jersey number" type="number" min="0" max="99" data-player-number="${j}" value="${p.number}"></div><div class="row muted" style="font-size:12px;margin:0 2px 10px"><span>Season: ${p.points} pts</span><span>Last game: ${p.last} pts</span></div>`).join("")}<button class="gold" id="saveTeam">Save team edits</button></div>`}
 
 function statLine(p,pos){
