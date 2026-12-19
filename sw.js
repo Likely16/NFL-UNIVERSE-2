@@ -1,4 +1,4 @@
-const CACHE = "nfl-universe-v2-1-6-realistic-points";
+const CACHE = "nfl-universe-v2-1-7-rb-balance";
 const FILES = ["./", "./index.html", "./manifest.webmanifest", "./icon.svg"];
 self.addEventListener("install", event => {
   event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(FILES)).then(() => self.skipWaiting()));
