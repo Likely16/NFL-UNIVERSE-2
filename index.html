@@ -504,7 +504,7 @@ button,nav button,.scorebug,.pos,.rank .ranknum{
 <script>
 const teamNames=["Arizona Cardinals","Atlanta Falcons","Baltimore Ravens","Buffalo Bills","Carolina Panthers","Chicago Bears","Cincinnati Bengals","Cleveland Browns","Dallas Cowboys","Denver Broncos","Detroit Lions","Green Bay Packers","Houston Texans","Indianapolis Colts","Jacksonville Jaguars","Kansas City Chiefs","Las Vegas Raiders","Los Angeles Chargers","Los Angeles Rams","Miami Dolphins","Minnesota Vikings","New England Patriots","New Orleans Saints","New York Giants","New York Jets","Philadelphia Eagles","Pittsburgh Steelers","San Francisco 49ers","Seattle Seahawks","Tampa Bay Buccaneers","Tennessee Titans","Washington Commanders"];
 const positions=["QB","RB","WR","TE"], jerseys=[1,22,11,87];
-function fresh(){return {teams:teamNames.map((name,i)=>({id:i,name,w:0,l:0,players:positions.map((position,j)=>({position,name:position+" "+(i+1),number:jerseys[j],points:0,last:0,stats:{passYds:0,passTD:0,int:0,rushYds:0,rushTD:0,carries:0,rec:0,recYds:0,recTD:0},lastStats:{}}))})),week:1,game:0,stage:"Regular Season",results:[],champion:"",playoffA:0,playoffB:1,playoffRound:"Wild Card",tab:"Game Center",scoringSynced:true}}
+function fresh(){return {teams:teamNames.map((name,i)=>({id:i,name,w:0,l:0,players:positions.map((position,j)=>({position,name:position+" "+(i+1),number:jerseys[j],points:0,last:0,stats:{passYds:0,passTD:0,int:0,rushYds:0,rushTD:0,carries:0,rec:0,recYds:0,recTD:0},lastStats:{}}))})),week:1,game:0,stage:"Regular Season",results:[],champion:"",playoffA:0,playoffB:1,playoffRound:"Wild Card",tab:"Game Center",scoringSynced:true,fantasyScoring:"full-ppr"}}
 let state;try{state=JSON.parse(localStorage.getItem("nflUniverseSave"))||fresh()}catch(e){state=fresh()}
 
 function save(){localStorage.setItem("nflUniverseSave",JSON.stringify(state))}
@@ -538,8 +538,43 @@ function saveTeamColors(){const t=state.teams[state.editTeam??0],a=document.getE
 
 function fantasyPoints(s,pos){
  if(pos==="QB")return roundPoints((s.passYds||0)*.04+(s.passTD||0)*4-(s.int||0)*2);
- if(pos==="RB")return roundPoints((s.rushYds||0)*.1+(s.rushTD||0)*6+(s.recYds||0)*.1+(s.recTD||0)*6+(s.rec||0)*.5);
- return roundPoints((s.recYds||0)*.1+(s.recTD||0)*6+(s.rec||0)*.5);
+ if(pos==="RB")return roundPoints((s.rushYds||0)*.1+(s.rushTD||0)*6+(s.recYds||0)*.1+(s.recTD||0)*6+(s.rec||0));
+ return roundPoints((s.recYds||0)*.1+(s.recTD||0)*6+(s.rec||0));
+}
+// Upgrade recorded receptions exactly once without changing football scores,
+// wins, team rosters, dates, or any underlying stat counts.
+function upgradeFullPPR(){
+ if(state.fantasyScoring==="full-ppr")return;
+ const bonus=(stats,pos)=>pos==="QB"?0:.5*(Number(stats?.rec)||0);
+ function adjustedTotal(team,period,prior){
+  if(!team||!Number.isFinite(prior))return null;
+  const boxes=team.players.map(p=>typeof period==="number"?p.weeklyStats?.[period]:p.playoffStats?.[period]);
+  if(boxes.some(b=>!b||!Number.isFinite(b.points)))return null;
+  // Early saves may lack box scores; only convert a verified original total.
+  if(Math.abs(roundPoints(boxes.reduce((n,b)=>n+b.points,0))-prior)>.011)return null;
+  return roundPoints(prior+boxes.reduce((n,b,i)=>n+bonus(b.stats,team.players[i].position),0));
+ }
+ function convertMatch(match,home,away,period){
+  if(!Number.isFinite(match.homePoints)||!Number.isFinite(match.awayPoints))return;
+  const hp=adjustedTotal(home,period,match.homePoints);
+  const ap=adjustedTotal(away,period,match.awayPoints);
+  if(hp===null||ap===null){match.fantasyScoring="half-ppr";return;}
+  match.homePoints=hp;match.awayPoints=ap;match.fantasyScoring="full-ppr";
+ }
+ function uniqueName(name){
+  const found=state.teams.filter(t=>t.name===name);
+  return found.length===1?found[0]:null;
+ }
+ for(const r of state.results||[])convertMatch(r,uniqueName(r.home),uniqueName(r.away),r.week);
+ for(const g of state.bracket?.games||[])if(g.winner!==null)convertMatch(g,state.teams[g.a],state.teams[g.b],playoffRounds()[g.round]);
+ for(const t of state.teams)for(const p of t.players){
+  p.points=roundPoints((Number(p.points)||0)+bonus(p.stats,p.position));
+  p.last=roundPoints((Number(p.last)||0)+bonus(p.lastStats,p.position));
+  for(const boxes of [p.weeklyStats,p.playoffStats])for(const b of Object.values(boxes||{})){
+   b.points=roundPoints((Number(b.points)||0)+bonus(b.stats,p.position));
+  }
+ }
+ state.fantasyScoring="full-ppr";
 }
 function migrateSave(){
  state.teams.forEach(t=>t.players.forEach(p=>{
@@ -582,7 +617,7 @@ function currentMatch(){
  return round[Math.min(state.game||0,15)];
 }
 
-migrateSave(); if(!state.schedule && state.stage==="Regular Season") buildFutureSchedule();
+migrateSave(); upgradeFullPPR(); if(!state.schedule && state.stage==="Regular Season") buildFutureSchedule();
 if(state.stage==="Playoffs"&&!state.bracket&&!state.results.some(r=>typeof r.week!=="number")&&state.playoffRound==="Wild Card")state.bracket=makeBracket();
 save();
 function esc(s){return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
@@ -866,7 +901,7 @@ function leaderView(){
  const games=state.results.filter(r=>scope==="playoffs"?typeof r.week!=="number":r.week===scope);
  const played=games.length;
  const summary=season
-  ?(state.scoringSynced?"Ranked by total season fantasy points.":"Older fantasy totals are preserved; some stats from earlier games may not be recorded. Start a new season for matching totals.")
+  ?(state.scoringSynced?"Ranked by total season fantasy points.":"Older games without reception data retain their original points; recorded catches are converted to full PPR.")
   :postseason?`${scope==="playoffs"?"Playoff totals":scope} · ${players.length} players with recorded stats. Separate from regular season.`:`Week ${scope} · ${players.length} of ${available} players with recorded stats.`;
  const missing=postseason?games.some(g=>!g.boxScoreRecorded)?"Some playoff games were played before playoff stat tracking. Their player stats are unavailable.":"":!season&&players.length>0&&players.length<available&&played>players.length/2?"Some games were played before weekly tracking was installed; their individual stats are unavailable.":"";
  const empty=postseason?(played?"No playoff player stats were saved for this period.":"No playoff games recorded for this period yet."):(played?"No individual player stats were saved for this week before weekly tracking.":"No games recorded for this week yet.");
@@ -877,13 +912,13 @@ function leaderView(){
  <optgroup label="Postseason"><option value="playoffs" ${scope==="playoffs"?"selected":""}>Playoff totals</option>${playoffRounds().map(r=>`<option value="${r}" ${scope===r?"selected":""}>${r}</option>`).join("")}</optgroup>
  </select></div>
  <div class="actions" style="grid-template-columns:repeat(4,1fr)">${positions.map(p=>`<button class="${p===pos?"":"secondary"}" data-pos="${p}" aria-pressed="${p===pos}">${p}</button>`).join("")}</div>
- <p class="muted">${summary} Half-PPR scoring (0.5 points per reception).</p>
+ <p class="muted">${summary} Full PPR scoring (1 point per reception).</p>
  ${missing?`<p class="notice">${missing}</p>`:""}
  ${players.length?players.map((p,i)=>`<div class="rank team-skin" style="${teamStyle(state.teams[p.teamId])}"><span class="ranknum">#${i+1}</span><div class="rankmain"><b>${esc(p.name)}</b><small>${esc(p.team)} · #${p.number} · ${p.position}${postseason&&p.playoffGames?" · "+p.playoffGames+" GP":""}</small><small>${statLine(p,p.position)}</small></div><div class="rank-score"><span class="points">${p.points}</span><small>FANTASY PTS</small><small>${p.stats?.[metric]||0} YDS</small></div></div>`).join(""):`<div class="empty">${empty}</div>`}
  </div>`;
 }
 function standingsView(){return `<div class="panel"><h2>League Standings</h2>${sorted().map((t,i)=>`<div class="teamrow team-skin" style="${teamStyle(t)}"><span class="muted">${i+1}.</span><div class="grow"><b>${esc(t.name)}</b><small>${t.w} wins · ${t.l} losses</small></div><span class="record">${t.w}-${t.l}</span></div>`).join("")}</div>`}
-function resultsView(){return `<div class="panel"><h2>Season Results</h2>${state.results.length? [...state.results].reverse().map(r=>`<div class="teamrow"><div class="grow"><small>${typeof r.week==="number"?"Week "+r.week:r.week}</small><b>${esc(r.winner)} wins</b><small>${esc(r.home)} vs ${esc(r.away)}${Number.isFinite(r.homeScore)&&Number.isFinite(r.awayScore)?` · final ${r.homeScore}–${r.awayScore}`:""}${typeof r.week==="number"||r.boxScoreRecorded?` · fantasy totals ${r.homePoints}–${r.awayPoints}`:""}</small></div></div>`).join(""):'<div class="empty">No games played yet.</div>'}</div>`}
+function resultsView(){return `<div class="panel"><h2>Season Results</h2>${state.results.length? [...state.results].reverse().map(r=>`<div class="teamrow"><div class="grow"><small>${typeof r.week==="number"?"Week "+r.week:r.week}</small><b>${esc(r.winner)} wins</b><small>${esc(r.home)} vs ${esc(r.away)}${Number.isFinite(r.homeScore)&&Number.isFinite(r.awayScore)?` · final ${r.homeScore}–${r.awayScore}`:""}${typeof r.week==="number"||r.boxScoreRecorded?` · ${r.fantasyScoring==="half-ppr"?"original half-PPR":"full-PPR"} fantasy totals ${r.homePoints}–${r.awayPoints}`:""}</small></div></div>`).join(""):'<div class="empty">No games played yet.</div>'}</div>`}
 function bracketTeam(b,id,g,active){
  const t=state.teams[id], seed=seedOf(b,id);
  const cls=g&&g.winner!==null?(g.winner===id?" winner":" eliminated"):"";
@@ -891,7 +926,7 @@ function bracketTeam(b,id,g,active){
 }
 function bracketMatch(b,g,projected){
  const active=!projected&&state.stage==="Playoffs"&&g.round===b.round&&g.winner===null;
- return `<div class="bracket-match"><div class="bracket-status">${g.winner!==null?"FINAL":active?"CHOOSE WINNER":projected?"PROJECTED":"UPCOMING"}</div>${bracketTeam(b,g.a,g,active)}${bracketTeam(b,g.b,g,active)}${g.winner!==null&&typeof g.homePoints==="number"?`<div class="bracket-status" style="margin-top:7px">${Number.isFinite(g.homeScore)&&Number.isFinite(g.awayScore)?`Final: ${g.homeScore} – ${g.awayScore} · `:""}Fantasy totals: ${g.homePoints} – ${g.awayPoints}</div>`:""}</div>`;
+ return `<div class="bracket-match"><div class="bracket-status">${g.winner!==null?"FINAL":active?"CHOOSE WINNER":projected?"PROJECTED":"UPCOMING"}</div>${bracketTeam(b,g.a,g,active)}${bracketTeam(b,g.b,g,active)}${g.winner!==null&&typeof g.homePoints==="number"?`<div class="bracket-status" style="margin-top:7px">${Number.isFinite(g.homeScore)&&Number.isFinite(g.awayScore)?`Final: ${g.homeScore} – ${g.awayScore} · `:""}${g.fantasyScoring==="half-ppr"?"Original half-PPR":"Full-PPR"} fantasy totals: ${g.homePoints} – ${g.awayPoints}</div>`:""}</div>`;
 }
 function conferenceBracket(b,conf,projected){
  return `<div class="panel"><h2>${conf} Playoffs</h2><div class="seed-list">${b.seeds[conf].map(t=>`<div class="row team-skin" style="font-size:12px;padding:7px;border-radius:8px;${teamStyle(state.teams[t.id])}"><span><b>#${t.seed}</b> ${esc(state.teams[t.id].name)} · ${state.teams[t.id].w}-${state.teams[t.id].l}</span><span class="pill">${t.seed===1?"BYE":t.divisionWinner?t.division.toUpperCase()+" WINNER":"WILD CARD"}</span></div>`).join("")}</div><div class="bracket-rounds">${playoffRounds().slice(0,3).map((label,round)=>{const games=b.games.filter(g=>g.conf===conf&&g.round===round);return `<section class="bracket-round"><h3>${label}</h3>${round===0?`<div class="bracket-match"><div class="bracket-status">FIRST ROUND BYE</div>${bracketTeam(b,b.seeds[conf][0].id,null,false)}</div>`:""}${games.length?games.map(g=>bracketMatch(b,g,projected)).join(""):`<div class="bracket-pending">${round===1?"Awaiting Wild Card winners (reseeded)":"Awaiting Divisional winners"}</div>`}</section>`}).join("")}</div></div>`;
