@@ -1,4 +1,4 @@
-const CACHE = "nfl-universe-v2-1-8-playoff-bracket";
+const CACHE = "nfl-universe-v2-1-9-playoff-colors";
 const FILES = ["./", "./index.html", "./manifest.webmanifest", "./icon.svg"];
 self.addEventListener("install", event => {
   event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(FILES)).then(() => self.skipWaiting()));
