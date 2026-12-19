@@ -437,6 +437,60 @@ button,nav button,.scorebug,.pos,.rank .ranknum{
 }
 @media(max-width:360px){.rankmain b{font-size:16px}}
 
+
+/* Mobile leaderboard: keep the name and metadata in separate, expanding rows. */
+.rank.team-skin{
+ display:grid;
+ grid-template-columns:28px minmax(0,1fr) minmax(58px,auto);
+ align-items:center;
+ height:auto;
+ max-height:none;
+}
+.rankmain{
+ display:flex;
+ flex-direction:column;
+ gap:4px;
+ min-width:0;
+ width:100%;
+ height:auto;
+ max-height:none;
+}
+.rankmain b{
+ display:block;
+ font-size:clamp(14px,4vw,16px);
+ line-height:1.4;
+ font-weight:700;
+ -webkit-text-stroke:.2px currentColor;
+ letter-spacing:0;
+ white-space:normal;
+ overflow-wrap:anywhere;
+ word-break:normal;
+ margin:0;
+}
+.rankmain small{
+ display:block;
+ margin:0;
+ line-height:1.45;
+ white-space:normal;
+ overflow-wrap:anywhere;
+}
+.rank-score{
+ max-width:none;
+ min-width:0;
+ padding-left:0;
+}
+.rank-score .points{
+ display:block;
+ font-size:clamp(18px,5.5vw,25px);
+ line-height:1.2;
+}
+@media(max-width:360px){
+ .rank.team-skin{grid-template-columns:23px minmax(0,1fr) minmax(52px,auto);gap:5px}
+ .rankmain b{font-size:14px}
+ .rank-score .points{font-size:18px}
+ .rank-score small{font-size:9px}
+}
+
 </style>
 </head>
 <body>
