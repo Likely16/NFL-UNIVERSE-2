@@ -1,4 +1,4 @@
-const CACHE = "nfl-universe-v3-0-0-living-league";
+const CACHE = "nfl-universe-v3-1-0-live-broadcast";
 const FILES = ["./", "./index.html", "./manifest.webmanifest", "./icon.svg"];
 self.addEventListener("install", event => {
   event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(FILES)).then(() => self.skipWaiting()));
