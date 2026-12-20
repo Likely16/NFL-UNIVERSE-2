@@ -624,6 +624,19 @@ button,nav button,.scorebug,.pos,.rank .ranknum{
 .broadcast-fpts b{font-size:19px;white-space:nowrap}
 .broadcast-fpts small{font-size:9px}
 @media(max-width:360px){.broadcast-scoreboard{grid-template-columns:minmax(0,1fr) 72px minmax(0,1fr)}.broadcast-clock b{font-size:21px}}
+
+/* Keep live broadcast regions in place as each play updates. */
+#liveBroadcastFrame{overflow-anchor:none}
+.broadcast-possession{height:104px;min-height:104px;box-sizing:border-box;overflow-y:auto;overflow-anchor:none}
+.broadcast-possession b{flex:none;overflow-wrap:anywhere}
+.broadcast-possession small{flex:none;overflow-wrap:anywhere}
+.broadcast-play-feed{height:320px;overflow-y:auto;overflow-anchor:none;overscroll-behavior-y:contain;-webkit-overflow-scrolling:touch}
+.broadcast-play-feed .broadcast-play{min-height:48px;box-sizing:border-box}
+.broadcast-scoreboard,.broadcast-clock{font-variant-numeric:tabular-nums}
+.broadcast-player{min-height:74px;box-sizing:border-box}
+.broadcast-player .grow{overflow-wrap:anywhere}
+@media(max-width:360px){.broadcast-possession{height:116px;min-height:116px}.broadcast-play-feed{height:300px}}
+
 /* Living League profiles and rankings, keeping existing card typography. */
 .profile-link{background:none!important;color:inherit!important;padding:0!important;border:0!important;border-radius:0!important;font:inherit!important;font-weight:inherit!important;white-space:normal;text-align:left;overflow-wrap:anywhere;cursor:pointer}
 .profile-link:focus-visible{outline:2px solid var(--gold);outline-offset:3px}
@@ -2332,7 +2345,7 @@ function startLiveTimer(){
  liveTickAt=Date.now();
  liveTimer=setInterval(()=>{
   if(!liveGame||livePaused||liveGame.committed){stopLiveTimer();return}
-  const now=Date.now();liveProgress+=Math.min(now-liveTickAt,250)*liveSpeed;liveTickAt=now;
+  const now=Date.now();liveProgress+=Math.min(now-liveTickAt,250)*(liveSpeed===1?880/1500:liveSpeed);liveTickAt=now;
   if(liveProgress>=880){liveProgress-=880;advanceBroadcast();}else updateLiveClock();
  },80);
 }
@@ -2395,17 +2408,43 @@ function liveContents(){
  const left=e.side===0?e.yard:100-e.yard,spot=e.yard<=50?"OWN "+Math.max(0,e.yard):"OPP "+Math.max(0,100-e.yard);
  const latest=g.events.slice(0,g.index).reverse(),visible=liveAllPlays?latest:latest.slice(0,8);
  const final=g.committed;
- return `<div class="panel live-broadcast"><div class="broadcast-heading"><div><small>${esc(g.label)} · ${g.desired!=null?"COMMISSIONER MODE":"AUTO SIMULATION"}</small><h2>${final?"FINAL SCORE":"Game Broadcast"}</h2></div><span class="broadcast-live-tag">${final?"FINAL":livePaused?"PAUSED":"● LIVE"}</span></div>
- <div class="broadcast-scoreboard"><div class="broadcast-side team-skin" style="${teamStyle(a)}"><small>HOME</small><b>${esc(tickerAbbr(a.name))}</b><span>${data.scores[0]}</span><small>${esc(a.name)}</small></div><div class="broadcast-clock"><span>${livePeriodLabel(e.q)}</span><b id="broadcastClock">${final?"FINAL":liveClockText(e.clock)}</b><small>${final?"COMPLETE":driveLabel(e)}</small></div><div class="broadcast-side team-skin" style="${teamStyle(b)}"><small>AWAY</small><b>${esc(tickerAbbr(b.name))}</b><span>${data.scores[1]}</span><small>${esc(b.name)}</small></div></div>
- <div class="broadcast-pitch"><div class="broadcast-endzone" style="background:${readableColor(teamColors(a)[0])}">${esc(tickerAbbr(a.name))}</div><div class="broadcast-fieldbody"><div class="broadcast-yard-numbers"><span>10</span><span>20</span><span>30</span><span>40</span><span>50</span><span>40</span><span>30</span><span>20</span><span>10</span></div><div class="broadcast-ball" style="left:${clamp(left,2,98)}%;background:${teamColors(team)[0]}">🏈</div></div><div class="broadcast-endzone" style="background:${readableColor(teamColors(b)[0])}">${esc(tickerAbbr(b.name))}</div></div>
- <div class="broadcast-possession"><b>${final?esc(state.teams[g.winner].name)+" WIN":esc(team.name)+" · "+spot}</b><small>${final?"Stats saved to league":esc(e.text)}</small></div>
+ return `<div class="panel live-broadcast"><div class="broadcast-heading"><div><small>${esc(g.label)} · ${g.desired!=null?"COMMISSIONER MODE":"AUTO SIMULATION"}</small><h2>${final?"FINAL SCORE":"Game Broadcast"}</h2></div><span id="broadcastLiveTag" class="broadcast-live-tag">${final?"FINAL":livePaused?"PAUSED":"● LIVE"}</span></div>
+ <div class="broadcast-scoreboard"><div class="broadcast-side team-skin" style="${teamStyle(a)}"><small>HOME</small><b>${esc(tickerAbbr(a.name))}</b><span id="broadcastHomeScore">${data.scores[0]}</span><small>${esc(a.name)}</small></div><div class="broadcast-clock"><span id="broadcastPeriod">${livePeriodLabel(e.q)}</span><b id="broadcastClock">${final?"FINAL":liveClockText(e.clock)}</b><small id="broadcastDown">${final?"COMPLETE":driveLabel(e)}</small></div><div class="broadcast-side team-skin" style="${teamStyle(b)}"><small>AWAY</small><b>${esc(tickerAbbr(b.name))}</b><span id="broadcastAwayScore">${data.scores[1]}</span><small>${esc(b.name)}</small></div></div>
+ <div class="broadcast-pitch"><div class="broadcast-endzone" style="background:${readableColor(teamColors(a)[0])}">${esc(tickerAbbr(a.name))}</div><div class="broadcast-fieldbody"><div class="broadcast-yard-numbers"><span>10</span><span>20</span><span>30</span><span>40</span><span>50</span><span>40</span><span>30</span><span>20</span><span>10</span></div><div id="broadcastBall" class="broadcast-ball" style="left:${clamp(left,2,98)}%;background:${teamColors(team)[0]}">🏈</div></div><div class="broadcast-endzone" style="background:${readableColor(teamColors(b)[0])}">${esc(tickerAbbr(b.name))}</div></div>
+ <div id="broadcastPossession" class="broadcast-possession"><b>${final?esc(state.teams[g.winner].name)+" WIN":esc(team.name)+" · "+spot}</b><small>${final?"Stats saved to league":esc(e.text)}</small></div>
  ${liveError?'<p class="notice">'+esc(liveError)+'</p>':""}${!g.reserveVersion?'<p class="muted">This game was started before the reserve update. New reserve stats will be tracked from the next kickoff.</p>':""}
- ${final?'<button class="gold broadcast-wide" onclick="leaveBroadcast()">Continue to league →</button>':`<div class="broadcast-controls"><button class="secondary" onclick="toggleBroadcastPause()">${livePaused?"▶ Resume":"Ⅱ Pause"}</button><button class="gold" onclick="skipBroadcast()">${liveError?"Retry save":"Skip to final"}</button></div><div class="broadcast-speeds"><span>Speed</span>${[1,2,4,8].map(n=>`<button class="${n===liveSpeed?"gold":"secondary"}" onclick="setBroadcastSpeed(${n})">${n}×</button>`).join("")}</div><button class="secondary broadcast-cancel" onclick="cancelBroadcast()">Cancel game</button>`}
- </div><div class="panel"><h2>Play-by-play</h2>${visible.map((p,i)=>`<div class="broadcast-play ${p.kind==="score"?"broadcast-scoring":""}"><small>${livePeriodLabel(p.q)} · ${liveClockText(p.clock)}</small><span>${esc(p.text)}</span></div>`).join("")}${latest.length>8?`<button class="secondary broadcast-wide" onclick="liveAllPlays=!liveAllPlays;paintLiveGame()">${liveAllPlays?"Show recent plays":"Show all "+latest.length+" plays"}</button>`:""}</div>
- <div class="panel"><h2>Live fantasy box score</h2><p class="muted">Full PPR · ${final?"Final totals recorded":"Totals update after every play"}</p><h3>${esc(a.name)}</h3>${livePlayerRows(a,0,data)}<h3>${esc(b.name)}</h3>${livePlayerRows(b,1,data)}</div>`;
+ ${final?'<button class="gold broadcast-wide" onclick="leaveBroadcast()">Continue to league →</button>':`<div class="broadcast-controls"><button id="broadcastPause" class="secondary" onclick="toggleBroadcastPause()">${livePaused?"▶ Resume":"Ⅱ Pause"}</button><button id="broadcastSkip" class="gold" onclick="skipBroadcast()">${liveError?"Retry save":"Skip to final"}</button></div><div class="broadcast-speeds"><span>Speed</span>${[1,2,4,8].map(n=>`<button id="broadcastSpeed${n}" class="${n===liveSpeed?"gold":"secondary"}" onclick="setBroadcastSpeed(${n})">${n}×</button>`).join("")}</div><button class="secondary broadcast-cancel" onclick="cancelBroadcast()">Cancel game</button>`}
+ </div><div class="panel"><h2>Play-by-play</h2><div id="broadcastPlayFeed" class="broadcast-play-feed">${visible.map((p,i)=>`<div data-live-play="${g.index-1-i}" class="broadcast-play ${p.kind==="score"?"broadcast-scoring":""}"><small>${livePeriodLabel(p.q)} · ${liveClockText(p.clock)}</small><span>${esc(p.text)}</span></div>`).join("")}</div><button id="broadcastPlayToggle" class="secondary broadcast-wide" onclick="liveAllPlays=!liveAllPlays;paintLiveGame()" ${latest.length>8?"":"disabled"}>${liveAllPlays?"Show recent plays":latest.length>8?"Show all "+latest.length+" plays":"More plays will appear here"}</button></div>
+ <div class="panel"><h2>Live fantasy box score</h2><p class="muted">Full PPR · ${final?"Final totals recorded":"Totals update after every play"}</p><h3>${esc(a.name)}</h3><div id="broadcastHomePlayers">${livePlayerRows(a,0,data)}</div><h3>${esc(b.name)}</h3><div id="broadcastAwayPlayers">${livePlayerRows(b,1,data)}</div></div>`;
 }
 function liveGameView(){return '<div id="liveBroadcastFrame">'+liveContents()+'</div>'}
-function paintLiveGame(){const el=document.getElementById("liveBroadcastFrame");if(el&&liveGame)el.innerHTML=liveContents();}
+function paintLiveGame(){
+ const el=document.getElementById("liveBroadcastFrame");if(!el||!liveGame)return;
+ // Final/save-error transitions still need the full layout, not normal play updates.
+ if(liveError||liveGame.committed||!el.querySelector("#broadcastPause")){el.innerHTML=liveContents();return}
+ const template=document.createElement("template");template.innerHTML=liveContents();
+ const next=id=>template.content.querySelector("#"+id),current=id=>el.querySelector("#"+id);
+ for(const id of ["broadcastLiveTag","broadcastHomeScore","broadcastAwayScore","broadcastPeriod","broadcastDown","broadcastPause","broadcastSkip","broadcastPlayToggle"]){
+  const a=current(id),b=next(id);if(a.textContent!==b.textContent)a.textContent=b.textContent;
+  if(a.disabled!==b.disabled)a.disabled=b.disabled;
+ }
+ for(const speed of [1,2,4,8]){const a=current("broadcastSpeed"+speed),b=next("broadcastSpeed"+speed);if(a.className!==b.className)a.className=b.className}
+ const ball=current("broadcastBall"),newBall=next("broadcastBall");
+ ball.style.left=newBall.style.left;ball.style.background=newBall.style.background;
+ for(const id of ["broadcastPossession","broadcastHomePlayers","broadcastAwayPlayers"]){
+  const a=current(id),b=next(id);if(a.innerHTML!==b.innerHTML)a.innerHTML=b.innerHTML;
+ }
+ const feed=current("broadcastPlayFeed"),newFeed=next("broadcastPlayFeed");
+ if(feed.innerHTML!==newFeed.innerHTML){
+  // When reading older plays, retain the visible play rather than jumping to the newest.
+  const top=feed.scrollTop,anchor=top>2?[...feed.children].find(row=>row.offsetTop+row.offsetHeight>feed.children[0].offsetTop+top):null;
+  const key=anchor?.dataset.livePlay,offset=anchor?anchor.offsetTop-feed.children[0].offsetTop-top:0;
+  feed.innerHTML=newFeed.innerHTML;
+  const same=key!=null?feed.querySelector('[data-live-play="'+key+'"]'):null;
+  feed.scrollTop=top<=2?0:same?same.offsetTop-feed.children[0].offsetTop-offset:top;
+ }
+ updateLiveClock();
+}
 
 // Four permanent reserve slots per franchise, kept separate from the starting roster.
 function generatedReserveName(id,team,league=state.teams){
