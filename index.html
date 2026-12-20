@@ -1992,7 +1992,7 @@ function startNextSeason(){
  commitNewSeason();
 }
 
-function wire(){const reserveSave=document.getElementById("saveReserves");if(reserveSave)reserveSave.onclick=saveReserveEditor;document.querySelectorAll("[data-reserve-name]").forEach(el=>el.onchange=()=>{const p=state.teams[state.editTeam??0]?.reserves?.[+el.dataset.reserveName];if(p){p.name=el.value.trim()||p.position+" Reserve";save()}});document.querySelectorAll("[data-reserve-number]").forEach(el=>el.onchange=()=>{const p=state.teams[state.editTeam??0]?.reserves?.[+el.dataset.reserveNumber];if(p){p.number=clamp(Math.round(Number(el.value)||0),0,99);save()}});document.querySelectorAll("[data-player-profile]").forEach(el=>el.onclick=()=>openPlayerProfile(el.dataset.playerProfile));document.querySelectorAll("[data-team-profile]").forEach(el=>el.onclick=()=>openFranchiseProfile(+el.dataset.teamProfile));let period=document.getElementById("leaderboardWeek");if(period)period.onchange=()=>{state.leaderboardWeek=/^\d+$/.test(period.value)?Number(period.value):period.value;save();render()};let c1=document.getElementById("color1"),c2=document.getElementById("color2");if(c1)c1.oninput=c1.onchange=saveTeamColors;if(c2)c2.oninput=c2.onchange=saveTeamColors;let s=document.getElementById("teamSelect");if(s)s.onchange=()=>{state.editTeam=+s.value;save();render()};let tn=document.getElementById("teamName");if(tn)tn.onchange=()=>{state.teams[state.editTeam??0].name=tn.value.trim()||"Unnamed Team";save();render()};document.querySelectorAll("[data-player-name]").forEach(el=>el.onchange=()=>{state.teams[state.editTeam??0].players[+el.dataset.playerName].name=el.value.trim()||"Unnamed Player";save()});document.querySelectorAll("[data-player-number]").forEach(el=>el.onchange=()=>{state.teams[state.editTeam??0].players[+el.dataset.playerNumber].number=Math.max(0,Math.min(99,+el.value||0));save()});let st=document.getElementById("saveTeam");if(st)st.onclick=()=>{saveTeamColors();let t=state.teams[state.editTeam??0];t.name=document.getElementById("teamName").value.trim()||"Unnamed Team";document.querySelectorAll("[data-player-name]").forEach(el=>t.players[+el.dataset.playerName].name=el.value.trim()||"Unnamed Player");document.querySelectorAll("[data-player-number]").forEach(el=>t.players[+el.dataset.playerNumber].number=Math.max(0,Math.min(99,+el.value||0)));save();setNotice("Team and player edits saved.");render()};document.querySelectorAll("[data-pos]").forEach(el=>el.onclick=()=>{state.position=el.dataset.pos;save();render()});let pa=document.getElementById("playA"),pb=document.getElementById("playB");if(pa)pa.onchange=()=>{state.playoffA=+pa.value;if(state.playoffA===state.playoffB)state.playoffB=state.teams.find(t=>t.id!==state.playoffA).id;save();render()};if(pb)pb.onchange=()=>{state.playoffB=+pb.value;save();render()};let wa=document.getElementById("winA"),wb=document.getElementById("winB");if(wa)wa.onclick=()=>startBroadcast("legacy",+state.playoffA);if(wb)wb.onclick=()=>startBroadcast("legacy",+state.playoffB)}
+function wire(){const reserveSave=document.getElementById("saveReserves");if(reserveSave)reserveSave.onclick=saveReserveEditor;document.querySelectorAll("[data-reserve-name]").forEach(el=>el.onchange=()=>{const p=state.teams[state.editTeam??0]?.reserves?.[+el.dataset.reserveName];if(p){p.name=el.value.trim()||generatedReserveName(p.playerId,state.teams[state.editTeam??0]);save()}});document.querySelectorAll("[data-reserve-number]").forEach(el=>el.onchange=()=>{const p=state.teams[state.editTeam??0]?.reserves?.[+el.dataset.reserveNumber];if(p){p.number=clamp(Math.round(Number(el.value)||0),0,99);save()}});document.querySelectorAll("[data-player-profile]").forEach(el=>el.onclick=()=>openPlayerProfile(el.dataset.playerProfile));document.querySelectorAll("[data-team-profile]").forEach(el=>el.onclick=()=>openFranchiseProfile(+el.dataset.teamProfile));let period=document.getElementById("leaderboardWeek");if(period)period.onchange=()=>{state.leaderboardWeek=/^\d+$/.test(period.value)?Number(period.value):period.value;save();render()};let c1=document.getElementById("color1"),c2=document.getElementById("color2");if(c1)c1.oninput=c1.onchange=saveTeamColors;if(c2)c2.oninput=c2.onchange=saveTeamColors;let s=document.getElementById("teamSelect");if(s)s.onchange=()=>{state.editTeam=+s.value;save();render()};let tn=document.getElementById("teamName");if(tn)tn.onchange=()=>{state.teams[state.editTeam??0].name=tn.value.trim()||"Unnamed Team";save();render()};document.querySelectorAll("[data-player-name]").forEach(el=>el.onchange=()=>{state.teams[state.editTeam??0].players[+el.dataset.playerName].name=el.value.trim()||"Unnamed Player";save()});document.querySelectorAll("[data-player-number]").forEach(el=>el.onchange=()=>{state.teams[state.editTeam??0].players[+el.dataset.playerNumber].number=Math.max(0,Math.min(99,+el.value||0));save()});let st=document.getElementById("saveTeam");if(st)st.onclick=()=>{saveTeamColors();let t=state.teams[state.editTeam??0];t.name=document.getElementById("teamName").value.trim()||"Unnamed Team";document.querySelectorAll("[data-player-name]").forEach(el=>t.players[+el.dataset.playerName].name=el.value.trim()||"Unnamed Player");document.querySelectorAll("[data-player-number]").forEach(el=>t.players[+el.dataset.playerNumber].number=Math.max(0,Math.min(99,+el.value||0)));save();setNotice("Team and player edits saved.");render()};document.querySelectorAll("[data-pos]").forEach(el=>el.onclick=()=>{state.position=el.dataset.pos;save();render()});let pa=document.getElementById("playA"),pb=document.getElementById("playB");if(pa)pa.onchange=()=>{state.playoffA=+pa.value;if(state.playoffA===state.playoffB)state.playoffB=state.teams.find(t=>t.id!==state.playoffA).id;save();render()};if(pb)pb.onchange=()=>{state.playoffB=+pb.value;save();render()};let wa=document.getElementById("winA"),wb=document.getElementById("winB");if(wa)wa.onclick=()=>startBroadcast("legacy",+state.playoffA);if(wb)wb.onclick=()=>startBroadcast("legacy",+state.playoffB)}
 // Living League: stable seeded metadata for pre-upgrade players; existing records untouched.
 function seedLiving(value){let n=2166136261;for(const c of String(value))n=Math.imul(n^c.charCodeAt(0),16777619);return n>>>0}
 function initLivingPlayer(p,rookie=false){
@@ -2408,20 +2408,40 @@ function liveGameView(){return '<div id="liveBroadcastFrame">'+liveContents()+'<
 function paintLiveGame(){const el=document.getElementById("liveBroadcastFrame");if(el&&liveGame)el.innerHTML=liveContents();}
 
 // Four permanent reserve slots per franchise, kept separate from the starting roster.
-function makeReserve(team,pos,season=0){
+function generatedReserveName(id,team,league=state.teams){
+ const first="Aaron Adrian Alec Andre Anthony Ashton Austin Blake Brandon Bryce Caleb Cameron Carter Chase Chris Cole Corey Damien Dante Darius DeAndre Devin Dominic Donovan Elijah Evan Garrett Grayson Isaiah Isaac Jace Jalen Jared Jaxon Jayden Jeremiah Jordan Julian Kai Keenan Kendrick Kingston Landon Logan Marcus Mason Micah Miles Nathan Nico Noah Omar Preston Quentin Rashad Roman Ryan Samuel Shawn Silas Spencer Tariq Terrance Theo Travis Trey Tyson Xavier Zayden".split(" ");
+ const last="Adams Alexander Allen Anderson Armstrong Bailey Banks Barrett Bennett Bishop Blackwell Brooks Bryant Burke Butler Caldwell Campbell Carter Chandler Clayton Coleman Collins Cooper Crawford Cross Daniels Dawson Dixon Ellis Everett Fields Fletcher Ford Foster Franklin Gardner Garrison Grant Grayson Green Griffin Hamilton Harris Hawthorne Hayes Henderson Hill Holloway Howard Hudson Hunter Jackson Jefferson Jenkins Johnson Jones Kelly King Knight Lawson Marshall Mercer Mitchell Monroe Morgan Morrison Murray Nelson Owens Palmer Parker Porter Reed Reynolds Rhodes Robinson Russell Sanders Shaw Simmons Spencer Steele Stone Sutton Tate Taylor Thomas Turner Vaughn Walker Wallace Warren Washington Wells West Whitaker Williams Wilson Woods Wright".split(" ");
+ const used=new Set();
+ for(const t of [...(league||[]),team].filter(Boolean))for(const p of [...(t.players||[]),...(t.reserves||[])])if(p.playerId!==id&&p.name)used.add(p.name.trim().toLowerCase());
+ for(const p of state.retiredPlayers||[])if(p.playerId!==id&&p.name)used.add(p.name.trim().toLowerCase());
+ const n=first.length*last.length,start=seedLiving(String(id)+":reserve-name")%n;
+ for(let i=0;i<n;i++){const k=(start+i)%n,name=first[Math.floor(k/last.length)]+" "+last[k%last.length];if(!used.has(name.toLowerCase()))return name}
+ return first[start%first.length]+" "+last[start%last.length]+"-"+last[(start+1)%last.length];
+}
+function isReservePlaceholder(name,pos){return !String(name||"").trim()||String(name).trim().toLowerCase()===(pos+" Reserve").toLowerCase()}
+function migrateReserveArchiveName(player){
+ function visit(value){
+  if(!value||typeof value!=="object")return;
+  if(value.playerId===player.playerId&&typeof value.name==="string"&&isReservePlaceholder(value.name,player.position))value.name=player.name;
+  for(const child of Object.values(value))if(child&&typeof child==="object")visit(child);
+ }
+ visit(state.history);
+}
+function makeReserve(team,pos,season=0,league=state.teams){
  const id="reserve-"+team.id+"-"+pos+(season?"-"+season:""),seed=seedLiving(id);
  const ranges={QB:[10,19],RB:[20,39],WR:[10,19],TE:[80,89]},range=ranges[pos]||[1,99];
  let number=range[0]+seed%(range[1]-range[0]+1);
  const used=new Set([...(team.players||[]),...(team.reserves||[])].map(p=>p.number));
  for(let i=0;used.has(number)&&i<99;i++)number=(number%99)+1;
- return {playerId:id,name:pos+" Reserve",number,position:pos,reserve:true,age:22+seed%6,rating:65+seed%12,points:0,last:0,stats:freshStats(),lastStats:{},weeklyStats:{},playoffStats:{},gamesPlayed:0};
+ return {playerId:id,name:generatedReserveName(id,team,league),number,position:pos,reserve:true,age:22+seed%6,rating:65+seed%12,points:0,last:0,stats:freshStats(),lastStats:{},weeklyStats:{},playoffStats:{},gamesPlayed:0};
 }
-function ensureReserves(t){
+function ensureReserves(t,league=state.teams){
  const old=Array.isArray(t.reserves)?t.reserves:[];
  const prepared=[];
  t.reserves=positions.map(pos=>{
-  const found=old.find(p=>p.position===pos),p=found||makeReserve({...t,reserves:[...old,...prepared]},pos);
+  const found=old.find(p=>p.position===pos),p=found||makeReserve({...t,reserves:[...old,...prepared]},pos,0,league);
   initLivingPlayer(p,true);p.reserve=true;delete p.injury;
+  if(isReservePlaceholder(p.name,pos)){p.name=generatedReserveName(p.playerId,{...t,reserves:[...old,...prepared]},league);migrateReserveArchiveName(p);}
   p.stats={...freshStats(),...(p.stats||{})};p.weeklyStats=p.weeklyStats||{};p.playoffStats=p.playoffStats||{};p.lastStats=p.lastStats||{};
   if(!Number.isFinite(p.points))p.points=0;if(!Number.isFinite(p.last))p.last=0;
   if(!Number.isInteger(p.gamesPlayed))p.gamesPlayed=Object.keys(p.weeklyStats).length+Object.values(p.playoffStats).reduce((n,b)=>n+(b.games||0),0);
@@ -2441,7 +2461,7 @@ function reserveEditor(t){
 function openReserveEditor(id){if(liveGame||!state.teams[id])return;state.editTeam=id;go("Teams");document.getElementById("reserveEditor")?.scrollIntoView({block:"start",behavior:"smooth"});}
 function saveReserveEditor(){
  const t=state.teams[state.editTeam??0];if(!t||liveGame)return;
- document.querySelectorAll("[data-reserve-name]").forEach(el=>{const p=t.reserves[+el.dataset.reserveName];if(p)p.name=el.value.trim()||p.position+" Reserve"});
+ document.querySelectorAll("[data-reserve-name]").forEach(el=>{const p=t.reserves[+el.dataset.reserveName];if(p)p.name=el.value.trim()||generatedReserveName(p.playerId,t)});
  document.querySelectorAll("[data-reserve-number]").forEach(el=>{const p=t.reserves[+el.dataset.reserveNumber];if(p)p.number=clamp(Math.round(Number(el.value)||0),0,99)});
  save();setNotice("Injury replacements saved.");render();
 }
@@ -2451,13 +2471,13 @@ function nextReserveSeason(next,previous,complete){
   t.reserves=(old.reserves||[]).map(p=>{
    if(complete&&p.age+1>=retirementLimit(p)){
     if(reserveHasStats(p)||(previous.history||[]).some(h=>(h.players||[]).some(x=>x.playerId===p.playerId)))recordRetirement(next,p,old,"Reserve retired at end of season");
-    return makeReserve(t,p.position,next.seasonNumber);
+    return makeReserve(t,p.position,next.seasonNumber,next.teams);
    }
    const n={...futurePlayer(p),reserve:true,gamesPlayed:0};
    if(complete){n.age=p.age+1;const change=reserveHasStats(p)?(p.age<27?1:p.age>=33?-1:0):0;n.rating=clamp(ratingOf(p)+change,45,99);n.ratingChange=change;}
    return n;
   });
-  ensureReserves(t);
+  ensureReserves(t,next.teams);
  }
 }
 function activeRosterView(t){
