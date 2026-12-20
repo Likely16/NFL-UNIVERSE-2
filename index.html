@@ -1775,20 +1775,55 @@ function newsView(){
  const stories=leagueNews();
  return `<div class="panel"><h2>📰 League News</h2><p class="muted">Season ${state.seasonNumber} · Latest stories from your league</p>${stories.length?stories.slice(0,40).map(n=>`<article class="dynasty-story"><small class="section-kicker">${esc(n.kicker)}</small><h3>${esc(n.title)}</h3><p>${esc(n.body)}</p></article>`).join(""):'<div class="empty">Game results, upsets and weekly award stories will appear here.</div>'}</div>`;
 }
+let recordSeasonFilter="all";
+function recordSeasons(){
+ const bySeason=new Map();
+ for(const h of state.history||[])if(Number.isInteger(h.season)&&!bySeason.has(h.season))bySeason.set(h.season,h);
+ // A completed season already in the archive must never be counted twice.
+ if(!bySeason.has(state.seasonNumber))bySeason.set(state.seasonNumber,{season:state.seasonNumber,players:seasonPlayers()});
+ return [...bySeason.values()].sort((a,b)=>b.season-a.season);
+}
+function recordStats(seasons){
+ const career=new Map();
+ let bestSeason=null,bestGame=null;
+ for(const h of seasons)for(const p of h.players||[]){
+  const points=Number(p.points)||0;
+  const id=p.playerId||[p.teamId,p.position,p.name].join("|");
+  if(!career.has(id))career.set(id,{...p,points:0,seasons:0,first:h.season});
+  const c=career.get(id);c.points=roundPoints(c.points+points);c.seasons++;
+  if(h.season>c.first){c.name=p.name;c.team=p.team;c.teamId=p.teamId;c.position=p.position;c.first=h.season;}
+  if(points!==0&&(!bestSeason||points>bestSeason.points))bestSeason={...p,points,season:h.season};
+  if(p.best&&(!bestGame||Number(p.best.points)>Number(bestGame.points)))bestGame={...p.best,season:h.season};
+ }
+ const leaders=[...career.values()].filter(p=>p.points!==0).sort((a,b)=>b.points-a.points||String(a.name).localeCompare(String(b.name))).slice(0,10);
+ return {bestSeason,bestGame,leaders};
+}
+function recordSelection(seasons){
+ return seasons.some(h=>String(h.season)===recordSeasonFilter)?recordSeasonFilter:"all";
+}
+function leagueRecordContents(seasons,selected){
+ const allTime=selected==="all";
+ const scoped=allTime?seasons:seasons.filter(h=>String(h.season)===selected);
+ const {bestSeason,bestGame,leaders}=recordStats(scoped);
+ return `<p class="muted">${allTime?"Full-PPR totals from archived seasons and the current season.":"Full-PPR records for Season "+selected+(Number(selected)===state.seasonNumber&&state.stage!=="Complete"?" · in progress.":".")} Older missing stats cannot be reconstructed.</p>
+ ${bestSeason?awardCard(bestSeason,"MOST FPTS IN A SEASON · SEASON "+bestSeason.season):'<div class="empty">No season points recorded yet.</div>'}
+ ${bestGame?awardCard(bestGame,"BEST WEEKLY PERFORMANCE · SEASON "+bestGame.season+", WEEK "+bestGame.week):'<div class="empty">No weekly box scores recorded yet.</div>'}
+ <h3>${allTime?"Career fantasy points":"Season "+selected+" fantasy points"}</h3>${leaders.map((p,i)=>`<div class="dynasty-record-row"><span>#${i+1} <b>${esc(p.name)}</b> <small>${p.position}</small></span><b>${p.points}</b></div>`).join("")||'<div class="empty">No fantasy points recorded yet.</div>'}`;
+}
+function setLeagueRecordSeason(value){
+ const seasons=recordSeasons();
+ recordSeasonFilter=seasons.some(h=>String(h.season)===value)?value:"all";
+ const section=document.getElementById("leagueRecordContents");
+ if(section)section.innerHTML=leagueRecordContents(seasons,recordSeasonFilter);
+}
+function leagueRecordsView(){
+ const seasons=recordSeasons(),selected=recordSelection(seasons);
+ return `<div class="panel"><h2>League Records</h2><div class="field"><label for="leagueRecordSeason">RECORD PERIOD</label><select id="leagueRecordSeason" onchange="setLeagueRecordSeason(this.value)"><option value="all" ${selected==="all"?"selected":""}>All Time</option>${seasons.map(h=>`<option value="${h.season}" ${String(h.season)===selected?"selected":""}>Season ${h.season}${h.season===state.seasonNumber&&state.stage!=="Complete"?" (Current)":""}</option>`).join("")}</select></div><div id="leagueRecordContents">${leagueRecordContents(seasons,selected)}</div></div>`;
+}
 function historyView(){
  const history=[...state.history].sort((a,b)=>b.season-a.season);
- const active=state.history.some(h=>h.season===state.seasonNumber)?[]:[{season:state.seasonNumber,players:seasonPlayers()}];
- const all=[...history,...active],career=new Map();
- let bestSeason=null,bestGame=null;
- for(const h of all)for(const p of h.players||[]){
-  if(!career.has(p.playerId))career.set(p.playerId,{...p,points:0,seasons:0,first:h.season});
-  const c=career.get(p.playerId);c.points=roundPoints(c.points+p.points);c.seasons++;if(h.season>c.first){c.name=p.name;c.team=p.team;c.teamId=p.teamId;c.first=h.season;}
-  if(p.points!==0&&(!bestSeason||p.points>bestSeason.points))bestSeason={...p,season:h.season};
-  if(p.best&&(!bestGame||p.best.points>bestGame.points))bestGame={...p.best,season:h.season};
- }
- const leaders=[...career.values()].sort((a,b)=>b.points-a.points).slice(0,10);
  return `<div class="panel"><h2>🏆 Season History</h2><p class="muted">Season ${state.seasonNumber} · ${history.length} completed season${history.length===1?"":"s"} archived</p>${history.length?history.map(h=>`<details class="dynasty-archive"><summary><span>Season ${h.season} · ${esc(h.champion||"Champion unavailable")}</span><span>🏆</span></summary><div class="dynasty-archive-body">${h.runnerUp?`<p class="muted">Runner-up: ${esc(h.runnerUp)}</p>`:""}${h.finalScore?`<p class="muted">${esc(h.finalScore.home)} ${h.finalScore.homeScore}–${h.finalScore.awayScore} ${esc(h.finalScore.away)}</p>`:""}${awardCard(h.mvp,"FANTASY MVP · REGULAR SEASON")}${h.awards.map((p,i)=>awardCard(p,positions[i]+" OF THE YEAR")).join("")}${h.playoffMvp?awardCard(h.playoffMvp,"PLAYOFF FANTASY MVP"):""}<details><summary>Weekly award history</summary>${(h.weekly||[]).map(w=>`<div class="dynasty-week-archive"><b>Week ${w.week}${w.complete?"":" (partial)"}</b>${w.winners.filter(Boolean).map(p=>`<div class="dynasty-record-row"><span><small>${p.position}</small> ${esc(p.name)}</span><b>${p.points}</b></div>`).join("")}</div>`).join("")||'<div class="empty">No recorded weekly box scores.</div>'}</details><details><summary>Final standings</summary>${h.standings.map(t=>`<div class="dynasty-record-row"><b>${esc(t.name)}</b><span>${t.w}–${t.l}</span></div>`).join("")}</details></div></details>`).join(""):'<div class="empty">Your first completed season will be archived when the Super Bowl ends.</div>'}</div>
- <div class="panel"><h2>League Records</h2><p class="muted">Full-PPR totals from archived seasons and the current season. Older missing stats cannot be reconstructed.</p>${bestSeason?awardCard(bestSeason,"MOST FPTS IN A SEASON · SEASON "+bestSeason.season):""}${bestGame?awardCard(bestGame,"BEST WEEKLY PERFORMANCE · SEASON "+bestGame.season+", WEEK "+bestGame.week):""}<h3>Career fantasy points</h3>${leaders.filter(p=>p.points!==0).map((p,i)=>`<div class="dynasty-record-row"><span>#${i+1} <b>${esc(p.name)}</b> <small>${p.position}</small></span><b>${p.points}</b></div>`).join("")||'<div class="empty">No career points recorded yet.</div>'}</div>`;
+ ${leagueRecordsView()}`;
 }
 function futurePlayer(p){return {...p,points:0,last:0,stats:freshStats(),lastStats:{},weeklyStats:{},playoffStats:{}}}
 function makeDraftClass(){
