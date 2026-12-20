@@ -522,17 +522,17 @@ button,nav button,.scorebug,.pos,.rank .ranknum{
  background-position:var(--logo-x,0%) var(--logo-y,0%);
  background-repeat:no-repeat;
  mix-blend-mode:screen;
- opacity:.25;
+ opacity:.31;
  -webkit-mask-image:linear-gradient(to right,transparent,#000 5%,#000 95%,transparent);
  mask-image:linear-gradient(to right,transparent,#000 5%,#000 95%,transparent);
 }
 .team-skin[style*="--logo-sheet-"]::before{mix-blend-mode:normal}
 .rank.team-skin::before{width:min(53%,180px);right:2%}
-.team-versus.team-skin::before{width:90%;right:0;opacity:.28}
-.bracket-team.team-skin::before,.seed-list .team-skin::before{width:min(43%,130px);opacity:.21}
+.team-versus.team-skin::before{width:90%;right:0;opacity:.34}
+.bracket-team.team-skin::before,.seed-list .team-skin::before{width:min(43%,130px);opacity:.27}
 .team-preview.team-skin::before{width:min(45%,150px)}
-.player.team-skin::before{width:min(45%,145px);opacity:.20}
-@media(max-width:360px){.rank.team-skin::before{width:53%;opacity:.23}}
+.player.team-skin::before{width:min(45%,145px);opacity:.26}
+@media(max-width:360px){.rank.team-skin::before{width:53%;opacity:.29}}
 
 /* Standings: keep the team name and its record on separate lines. */
 .standings-team .grow{display:flex;flex-direction:column;gap:4px;min-width:0}
