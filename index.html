@@ -611,6 +611,7 @@ button,nav button,.scorebug,.pos,.rank .ranknum{
 .broadcast-speeds{display:flex;align-items:center;gap:6px;margin:9px 0}
 .broadcast-speeds>span{flex:1;font-size:12px;color:var(--muted)}
 .broadcast-speeds button{padding:7px 10px;font-size:12px}
+.broadcast-commentary{width:100%;min-height:40px;padding:8px 6px;font-size:12px;margin:0 0 6px}
 .broadcast-cancel{font-size:11px;padding:7px 9px;margin-top:3px}
 .broadcast-wide{width:100%;margin-top:8px}
 .broadcast-play{display:grid;grid-template-columns:69px minmax(0,1fr);gap:7px;padding:10px 0;border-bottom:1px solid var(--line);font-size:13px;line-height:1.4}
@@ -2345,6 +2346,61 @@ function broadcastFixture(kind,gameId){
  return null;
 }
 const LIVE_SAVE_KEY="nflUniverseLiveBroadcastV1";
+const COMMENTARY_KEY="nflUniverseCommentaryV1";
+let commentaryOn=false,commentaryUtterance=null,commentaryDeadline=0,commentaryFailed=false;
+try{commentaryOn=localStorage.getItem(COMMENTARY_KEY)==="on"}catch(e){}
+function commentaryAvailable(){return typeof speechSynthesis!=="undefined"&&typeof SpeechSynthesisUtterance!=="undefined"}
+function commentaryButtonText(){return !commentaryAvailable()?"Voice commentary unavailable":commentaryFailed?"🔊 Retry voice commentary":commentaryOn?"🔊 Commentary ON":"🔇 Commentary OFF · Tap to enable"}
+function updateCommentaryControl(){
+ const button=document.getElementById("broadcastCommentary");if(!button)return;
+ button.textContent=commentaryButtonText();button.disabled=!commentaryAvailable();button.setAttribute("aria-pressed",String(commentaryOn&&commentaryAvailable()));
+}
+function stopCommentary(){
+ const had=commentaryUtterance;commentaryUtterance=null;commentaryDeadline=0;
+ if(had&&commentaryAvailable())try{speechSynthesis.cancel()}catch(e){}
+}
+function commentaryError(){
+ stopCommentary();commentaryOn=false;commentaryFailed=true;
+ try{localStorage.setItem(COMMENTARY_KEY,"off")}catch(e){}
+ updateCommentaryControl();
+}
+function commentaryBusy(){
+ if(!commentaryUtterance)return false;
+ if(Date.now()>commentaryDeadline){commentaryError();return false}
+ return true;
+}
+function commentaryHighlight(e){
+ return e.final||e.break||e.kind==="score"||e.kind==="turnover"||!!e.injury||(e.delta||[]).some(d=>["rushYds","passYds","recYds"].includes(d[2])&&d[3]>=20);
+}
+function spokenPlay(e){
+ // Read the actual event, which already contains the custom starter or reserve names.
+ return String(e.text||"").replace(/(\d)–(\d)/g,"$1 to $2").replace(/\bQB\b/g,"quarterback").replace(/\bTOUCHDOWN\b/g,"Touchdown").replace(/\s+/g," ").trim();
+}
+function announceBroadcastCurrent(final=false){
+ if(!commentaryOn||!commentaryAvailable()||!liveGame||(!final&&(livePaused||liveGame.committed)))return;
+ const e=liveCurrent();if(!e||(!final&&liveSpeed>1&&!commentaryHighlight(e)))return;
+ if(commentaryBusy())return;
+ if(!commentaryOn)return;
+ const text=spokenPlay(e);if(!text)return;
+ try{
+  const utterance=new SpeechSynthesisUtterance(text);utterance.lang="en-US";
+  const voices=speechSynthesis.getVoices();const english=voices.filter(v=>/^en[-_]/i.test(v.lang));
+  const voice=english.find(v=>v.default&&v.localService)||english.find(v=>/^en[-_]US$/i.test(v.lang)&&v.localService)||english.find(v=>v.localService)||english.find(v=>v.default)||english[0];
+  if(voice)utterance.voice=voice;
+  utterance.rate=liveSpeed===1?1.08:1.18;utterance.pitch=e.kind==="score"||e.final?1.12:1;utterance.volume=1;
+  commentaryUtterance=utterance;commentaryDeadline=Date.now()+Math.min(25000,Math.max(6500,text.length*95+3500));
+  utterance.onend=()=>{if(commentaryUtterance===utterance){commentaryUtterance=null;commentaryDeadline=0}};
+  utterance.onerror=()=>{if(commentaryUtterance===utterance)commentaryError()};
+  speechSynthesis.speak(utterance);
+ }catch(e){commentaryError()}
+}
+function toggleBroadcastCommentary(){
+ if(!commentaryAvailable())return;
+ if(commentaryOn){commentaryOn=false;stopCommentary()}
+ else{commentaryOn=true;commentaryFailed=false;if(liveGame&&!livePaused&&!liveGame.committed)announceBroadcastCurrent()}
+ try{localStorage.setItem(COMMENTARY_KEY,commentaryOn?"on":"off")}catch(e){}
+ updateCommentaryControl();
+}
 let liveGame=null,liveTimer=null,liveTickAt=0,liveProgress=0,liveSpeed=1,livePaused=false,liveAllPlays=false,liveError="";
 function liveMatches(g){
  if(!g||g.season!==state.seasonNumber||g.resultCount!==state.results.length)return false;
@@ -2363,7 +2419,7 @@ function startBroadcast(kind,winner=null,gameId=null){
  const sim=makeBroadcast(state.teams[f.homeId],state.teams[f.awayId],winner);
  if(!sim){setNotice("Could not generate that matchup. Try kickoff again.");return}
  liveGame={...f,...sim,season:state.seasonNumber,resultCount:state.results.length,index:1,desired:winner,reserveVersion:1,kickoffOut:[state.teams[f.homeId],state.teams[f.awayId]].map(t=>t.players.filter(playerUnavailable).map(p=>p.playerId)),committed:false};
- livePaused=false;liveSpeed=1;liveProgress=0;liveAllPlays=false;liveError="";persistBroadcast();render();startLiveTimer();
+ livePaused=false;liveSpeed=1;liveProgress=0;liveAllPlays=false;liveError="";persistBroadcast();render();announceBroadcastCurrent();startLiveTimer();
 }
 function stopLiveTimer(){if(liveTimer!==null){clearInterval(liveTimer);liveTimer=null}}
 function startLiveTimer(){
@@ -2372,32 +2428,35 @@ function startLiveTimer(){
  liveTimer=setInterval(()=>{
   if(!liveGame||livePaused||liveGame.committed){stopLiveTimer();return}
   const now=Date.now();liveProgress+=Math.min(now-liveTickAt,250)*(liveSpeed===1?880/1500:liveSpeed);liveTickAt=now;
-  if(liveProgress>=880){liveProgress-=880;advanceBroadcast();}else updateLiveClock();
+  if(liveProgress>=880){
+   if(liveSpeed===1&&commentaryBusy()){liveProgress=880;updateLiveClock();return}
+   liveProgress-=880;advanceBroadcast();
+  }else updateLiveClock();
  },80);
 }
 function advanceBroadcast(){
  if(!liveGame||liveGame.committed)return;
  liveGame.index=Math.min(liveGame.events.length,liveGame.index+1);persistBroadcast();
- if(liveGame.index===liveGame.events.length)finishBroadcast();else paintLiveGame();
+ if(liveGame.index===liveGame.events.length)finishBroadcast();else{paintLiveGame();announceBroadcastCurrent();}
 }
 function toggleBroadcastPause(){
  if(!liveGame||liveGame.committed)return;livePaused=!livePaused;
- if(livePaused)stopLiveTimer();else startLiveTimer();paintLiveGame();
+ if(livePaused){stopLiveTimer();stopCommentary()}else{announceBroadcastCurrent();startLiveTimer()}paintLiveGame();
 }
-function setBroadcastSpeed(speed){if([1,2,4,8].includes(speed)){liveSpeed=speed;paintLiveGame()}}
+function setBroadcastSpeed(speed){if([1,2,4,8].includes(speed)&&speed!==liveSpeed){stopCommentary();liveSpeed=speed;paintLiveGame();announceBroadcastCurrent()}}
 function skipBroadcast(){if(!liveGame||liveGame.committed)return;liveGame.index=liveGame.events.length;persistBroadcast();finishBroadcast()}
 function leaveBroadcast(){
  if(!liveGame)return;
- if(!liveGame.committed){if(!confirm("Exit this game? It will resume paused when you return to the game page."))return;livePaused=true;stopLiveTimer();persistBroadcast();setNotice("Game paused. Resume or finish it before playing another matchup.");}
- else {liveGame=null;liveError="";liveProgress=0;persistBroadcast();render();}
+ if(!liveGame.committed){if(!confirm("Exit this game? It will resume paused when you return to the game page."))return;livePaused=true;stopLiveTimer();stopCommentary();persistBroadcast();setNotice("Game paused. Resume or finish it before playing another matchup.");}
+ else {stopCommentary();liveGame=null;liveError="";liveProgress=0;persistBroadcast();render();}
 }
 function cancelBroadcast(){
  if(!liveGame||liveGame.committed||!confirm("Cancel this game? No stats or result will be recorded."))return;
- stopLiveTimer();liveGame=null;liveError="";liveProgress=0;persistBroadcast();render();
+ stopLiveTimer();stopCommentary();liveGame=null;liveError="";liveProgress=0;persistBroadcast();render();
 }
 function finishBroadcast(){
  if(!liveGame||liveGame.committed)return;
- stopLiveTimer();livePaused=true;liveError="";
+ stopLiveTimer();stopCommentary();livePaused=true;liveError="";
  if(!liveMatches(liveGame)){liveError="This game is no longer the current matchup. Cancel to continue.";paintLiveGame();return}
  const before=JSON.stringify(state),g=liveGame,offenses=broadcastOffenses(g);
  try{
@@ -2408,7 +2467,7 @@ function finishBroadcast(){
   else chooseBracketWinner(g.gameId,g.winner,offenses);
   if(state.results.length!==g.resultCount+1)throw new Error("Game was not recorded");
  }catch(e){state=JSON.parse(before);g.committed=false;liveError="Game finished but couldn't save. Free up storage or retry saving. Your result has not been applied.";persistBroadcast();paintLiveGame();return}
- persistBroadcast();render();
+ persistBroadcast();render();announceBroadcastCurrent(true);
 }
 function liveClockText(seconds){let n=Math.max(0,Math.floor(seconds));return Math.floor(n/60)+":"+String(n%60).padStart(2,"0")}
 function livePeriodLabel(q){return q<=4?"Q"+q:q===5?"OT":"OT"+(q-4)}
@@ -2439,7 +2498,7 @@ function liveContents(){
  <div class="broadcast-pitch"><div class="broadcast-endzone" style="background:${readableColor(teamColors(a)[0])}">${esc(tickerAbbr(a.name))}</div><div class="broadcast-fieldbody" style="${teamStyle(a)}"><div class="broadcast-yard-numbers"><span>10</span><span>20</span><span>30</span><span>40</span><span>50</span><span>40</span><span>30</span><span>20</span><span>10</span></div><div id="broadcastBall" class="broadcast-ball" style="left:${clamp(left,2,98)}%;background:${teamColors(team)[0]}">🏈</div></div><div class="broadcast-endzone" style="background:${readableColor(teamColors(b)[0])}">${esc(tickerAbbr(b.name))}</div></div>
  <div id="broadcastPossession" class="broadcast-possession"><b>${final?esc(state.teams[g.winner].name)+" WIN":esc(team.name)+" · "+spot}</b><small>${final?"Stats saved to league":esc(e.text)}</small></div>
  ${liveError?'<p class="notice">'+esc(liveError)+'</p>':""}${!g.reserveVersion?'<p class="muted">This game was started before the reserve update. New reserve stats will be tracked from the next kickoff.</p>':""}
- ${final?'<button class="gold broadcast-wide" onclick="leaveBroadcast()">Continue to league →</button>':`<div class="broadcast-controls"><button id="broadcastPause" class="secondary" onclick="toggleBroadcastPause()">${livePaused?"▶ Resume":"Ⅱ Pause"}</button><button id="broadcastSkip" class="gold" onclick="skipBroadcast()">${liveError?"Retry save":"Skip to final"}</button></div><div class="broadcast-speeds"><span>Speed</span>${[1,2,4,8].map(n=>`<button id="broadcastSpeed${n}" class="${n===liveSpeed?"gold":"secondary"}" onclick="setBroadcastSpeed(${n})">${n}×</button>`).join("")}</div><button class="secondary broadcast-cancel" onclick="cancelBroadcast()">Cancel game</button>`}
+ ${final?'<button class="gold broadcast-wide" onclick="leaveBroadcast()">Continue to league →</button>':`<div class="broadcast-controls"><button id="broadcastPause" class="secondary" onclick="toggleBroadcastPause()">${livePaused?"▶ Resume":"Ⅱ Pause"}</button><button id="broadcastSkip" class="gold" onclick="skipBroadcast()">${liveError?"Retry save":"Skip to final"}</button></div><div class="broadcast-speeds"><span>Speed</span>${[1,2,4,8].map(n=>`<button id="broadcastSpeed${n}" class="${n===liveSpeed?"gold":"secondary"}" onclick="setBroadcastSpeed(${n})">${n}×</button>`).join("")}</div><button id="broadcastCommentary" class="secondary broadcast-commentary" aria-pressed="${commentaryOn&&commentaryAvailable()}" onclick="toggleBroadcastCommentary()" ${commentaryAvailable()?"":"disabled"}>${commentaryButtonText()}</button><button class="secondary broadcast-cancel" onclick="cancelBroadcast()">Cancel game</button>`}
  </div><div class="panel"><h2>Play-by-play</h2><div id="broadcastPlayFeed" class="broadcast-play-feed">${visible.map((p,i)=>`<div data-live-play="${g.index-1-i}" class="broadcast-play ${p.kind==="score"?"broadcast-scoring":""}"><small>${livePeriodLabel(p.q)} · ${liveClockText(p.clock)}</small><span>${esc(p.text)}</span></div>`).join("")}</div><button id="broadcastPlayToggle" class="secondary broadcast-wide" onclick="liveAllPlays=!liveAllPlays;paintLiveGame()" ${latest.length>8?"":"disabled"}>${liveAllPlays?"Show recent plays":latest.length>8?"Show all "+latest.length+" plays":"More plays will appear here"}</button></div>
  <div class="panel"><h2>Live fantasy box score</h2><p class="muted">Full PPR · ${final?"Final totals recorded":"Totals update after every play"}</p><h3>${esc(a.name)}</h3><div id="broadcastHomePlayers">${livePlayerRows(a,0,data)}</div><h3>${esc(b.name)}</h3><div id="broadcastAwayPlayers">${livePlayerRows(b,1,data)}</div></div>`;
 }
