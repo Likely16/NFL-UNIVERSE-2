@@ -733,7 +733,7 @@ nav{top:40px}
 <script>
 const teamNames=["Arizona Cardinals","Atlanta Falcons","Baltimore Ravens","Buffalo Bills","Carolina Panthers","Chicago Bears","Cincinnati Bengals","Cleveland Browns","Dallas Cowboys","Denver Broncos","Detroit Lions","Green Bay Packers","Houston Texans","Indianapolis Colts","Jacksonville Jaguars","Kansas City Chiefs","Las Vegas Raiders","Los Angeles Chargers","Los Angeles Rams","Miami Dolphins","Minnesota Vikings","New England Patriots","New Orleans Saints","New York Giants","New York Jets","Philadelphia Eagles","Pittsburgh Steelers","San Francisco 49ers","Seattle Seahawks","Tampa Bay Buccaneers","Tennessee Titans","Washington Commanders"];
 const positions=["QB","RB","WR","TE"], jerseys=[1,22,11,87];
-function fresh(){return {teams:teamNames.map((name,i)=>({id:i,name,w:0,l:0,players:positions.map((position,j)=>({position,playerId:"original-"+i+"-"+position,name:position+" "+(i+1),number:jerseys[j],points:0,last:0,stats:{passYds:0,passTD:0,int:0,rushYds:0,rushTD:0,carries:0,rec:0,recYds:0,recTD:0},lastStats:{}}))})),week:1,game:0,stage:"Regular Season",results:[],champion:"",playoffA:0,playoffB:1,playoffRound:"Wild Card",tab:"Game Center",scoringSynced:true,fantasyScoring:"full-ppr",seasonNumber:1,history:[]}}
+function fresh(){return {teams:teamNames.map((name,i)=>({id:i,name,w:0,l:0,players:positions.map((position,j)=>({position,playerId:"original-"+i+"-"+position,name:position+" "+(i+1),number:jerseys[j],points:0,last:0,stats:{passYds:0,passTD:0,int:0,rushYds:0,rushTD:0,carries:0,rec:0,recYds:0,recTD:0,fumblesLost:0},lastStats:{}}))})),week:1,game:0,stage:"Regular Season",results:[],champion:"",playoffA:0,playoffB:1,playoffRound:"Wild Card",tab:"Game Center",scoringSynced:true,fantasyScoring:"full-ppr",seasonNumber:1,history:[]}}
 let state;try{state=JSON.parse(localStorage.getItem("nflUniverseSave"))||fresh()}catch(e){state=fresh()}
 
 function save(){archiveCompletedSeason();localStorage.setItem("nflUniverseSave",JSON.stringify(state))}
@@ -1282,9 +1282,10 @@ function teamColorEditor(team){const [a,b]=teamColors(team);return `<h3 style="m
 function saveTeamColors(){const t=state.teams[state.editTeam??0],a=document.getElementById("color1"),b=document.getElementById("color2");if(!a||!b)return;const defaults=teamColors(t),next=[safeColor(a.value,defaults[0]),safeColor(b.value,defaults[1])];rememberLogoBase(t,defaults,next);t.color1=next[0];t.color2=next[1];save();applyTeamLogoStyles(t);const preview=document.getElementById("teamColorPreview"),s1=document.getElementById("swatch1"),s2=document.getElementById("swatch2");if(preview?.style){preview.style.setProperty("--team-a",t.color1);preview.style.setProperty("--team-b",t.color2);preview.style.setProperty("--team-bg-a",readableColor(t.color1));preview.style.setProperty("--team-bg-b",readableColor(t.color2))}if(s1?.style)s1.style.background=t.color1;if(s2?.style)s2.style.background=t.color2}
 
 function fantasyPoints(s,pos){
- if(pos==="QB")return roundPoints((s.passYds||0)*.04+(s.passTD||0)*4-(s.int||0)*2+(s.rushYds||0)*.1+(s.rushTD||0)*6);
- if(pos==="RB")return roundPoints((s.rushYds||0)*.1+(s.rushTD||0)*6+(s.recYds||0)*.1+(s.recTD||0)*6+(s.rec||0));
- return roundPoints((s.recYds||0)*.1+(s.recTD||0)*6+(s.rec||0));
+ const lost=2*(s.fumblesLost||0);
+ if(pos==="QB")return roundPoints((s.passYds||0)*.04+(s.passTD||0)*4-(s.int||0)*2+(s.rushYds||0)*.1+(s.rushTD||0)*6-lost);
+ if(pos==="RB")return roundPoints((s.rushYds||0)*.1+(s.rushTD||0)*6+(s.recYds||0)*.1+(s.recTD||0)*6+(s.rec||0)-lost);
+ return roundPoints((s.recYds||0)*.1+(s.recTD||0)*6+(s.rec||0)-lost);
 }
 // Upgrade recorded receptions exactly once without changing football scores,
 // wins, team rosters, dates, or any underlying stat counts.
@@ -1323,7 +1324,7 @@ function upgradeFullPPR(){
 }
 function migrateSave(){
  state.teams.forEach(t=>t.players.forEach(p=>{
-  p.stats=Object.assign({passYds:0,passTD:0,int:0,rushYds:0,rushTD:0,carries:0,rec:0,recYds:0,recTD:0},p.stats||{});
+  p.stats=Object.assign({passYds:0,passTD:0,int:0,rushYds:0,rushTD:0,carries:0,rec:0,recYds:0,recTD:0,fumblesLost:0},p.stats||{});
   p.lastStats=p.lastStats||{};
  }));
 }
@@ -1433,14 +1434,14 @@ function generateOffense(outcome,team){
  const rbShare=playerUnavailable(rb)?0:clamp(normal(.135,.055)+r*.025,.015,Math.min(.30,1-wrShare-teShare));
  const tdRate=clamp(normal(.067,.023)+form*.012+q*.011,.015,.15);
  const intRate=clamp(normal(.063,.027)-form*.008-q*.008,.01,.16);
- const qbStats={passYds:0,passTD:0,int:0,rushYds:0,rushTD:0,carries:0};
- const wrStats={rec:0,recYds:0,recTD:0};
- const teStats={rec:0,recYds:0,recTD:0};
- const rbStats={rushYds:0,rushTD:0,carries:0,rec:0,recYds:0,recTD:0};
+ const qbStats={passYds:0,passTD:0,int:0,rushYds:0,rushTD:0,carries:0,fumblesLost:0};
+ const wrStats={rec:0,recYds:0,recTD:0,fumblesLost:0};
+ const teStats={rec:0,recYds:0,recTD:0,fumblesLost:0};
+ const rbStats={rushYds:0,rushTD:0,carries:0,rec:0,recYds:0,recTD:0,fumblesLost:0};
  for(let i=0;i<attempts;i++){
   if(Math.random()<.075){
    const gain=qbRushGain();qbStats.carries++;qbStats.rushYds+=gain;
-   if(gain>0&&qbStats.rushTD<2&&Math.random()<.025)qbStats.rushTD++;
+   if(gain>0&&qbStats.rushTD<2&&Math.random()<.025)qbStats.rushTD++;else if(Math.random()<.012)qbStats.fumblesLost++;
    continue;
   }
   if(Math.random()>=completionRate){
@@ -1456,7 +1457,7 @@ function generateOffense(outcome,team){
   if(receiver){
    receiver.rec++;
    receiver.recYds+=gain;
-   if(td)receiver.recTD++;
+   if(td)receiver.recTD++;else if(gain>0&&Math.random()<.012)receiver.fumblesLost++;
   }
  }
  const carries=Math.round(clamp(normal(17,5.5)+form*1.1+outcome*.7+r*2,2,36));
@@ -1465,7 +1466,7 @@ function generateOffense(outcome,team){
  for(let i=0;i<carries;i++){
   const gain=Math.round(rushingGain()*(1+r*.14));
   rbStats.rushYds+=gain;
-  if(gain>0&&rbStats.rushTD<4&&Math.random()<rushTdRate)rbStats.rushTD++;
+  if(gain>0&&rbStats.rushTD<4&&Math.random()<rushTdRate)rbStats.rushTD++;else if(Math.random()<.012)rbStats.fumblesLost++;
  }
  // Offensive touchdowns determine most of the football score; field goals
  // account for drives that stall. All fantasy points still come from stats.
@@ -1645,7 +1646,7 @@ function newSeasonState(previous){
  next.schedule=rounds.slice(0,17);
  return next;
 }
-function freshStats(){return {passYds:0,passTD:0,int:0,rushYds:0,rushTD:0,carries:0,rec:0,recYds:0,recTD:0}}
+function freshStats(){return {passYds:0,passTD:0,int:0,rushYds:0,rushTD:0,carries:0,rec:0,recYds:0,recTD:0,fumblesLost:0}}
 function reset(){
  if(state.stage==="Complete"){beginOffseason();return;}
  if(!confirm("Start a new season? All team and player customizations will stay. Fantasy points, stats, standings, results and playoffs will reset to Week 1."))return;
@@ -1712,10 +1713,10 @@ function latestStats(){let played=state.teams.filter(t=>t.players.some(p=>Object
 function teamsView(){let id=+(state.editTeam??0),t=state.teams[id];return `<div class="panel"><h2>Team & Player Editor</h2><div class="field"><label>SELECT FRANCHISE</label><select id="teamSelect">${state.teams.map(x=>`<option value="${x.id}" ${x.id===id?"selected":""}>${esc(x.name)}</option>`).join("")}</select></div><div class="field"><label>TEAM NAME</label><input id="teamName" value="${esc(t.name)}"></div><div class="row"><span class="pill">${t.w} WINS</span><span class="pill">${t.l} LOSSES</span></div>${teamColorEditor(t)}<h3 style="margin-top:18px">Starting lineup</h3><button class="secondary" onclick="openFranchiseProfile(${t.id})">View franchise profile</button> <button class="secondary" onclick="openReserveEditor(${t.id})">Edit replacements</button>${t.players.map((p,j)=>`<div class="player team-skin" style="${teamStyle(t)}"><span class="pos">${p.position}</span><input aria-label="${p.position} player name" data-player-name="${j}" value="${esc(p.name)}"><input aria-label="Jersey number" type="number" min="0" max="99" data-player-number="${j}" value="${p.number}"></div><div class="living-roster-detail">${playerLink(p,"View profile")} ${playerStatusMarkup(p)} · Age ${p.age}<span>${esc(injuryStatus(p))}</span></div><div class="row muted" style="font-size:12px;margin:0 2px 10px"><span>Season: ${p.points} pts</span><span>Last game: ${p.last} pts</span></div>`).join("")}<button class="gold" id="saveTeam">Save team edits</button>${reserveEditor(t)}</div>`}
 
 function statLine(p,pos){
- const s=p.stats||{};
- if(pos==="QB")return `${s.passYds||0} PASS YDS · ${s.passTD||0} PASS TD · ${s.int||0} INT · ${s.rushYds||0} RUSH YDS · ${s.rushTD||0} RUSH TD`;
- if(pos==="RB")return `${s.rushYds||0} RUSH YDS · ${s.rushTD||0} RUSH TD · ${s.carries||0} CAR · ${s.rec||0} REC · ${s.recYds||0} REC YDS · ${s.recTD||0} REC TD`;
- return `${s.rec||0} REC · ${s.recYds||0} REC YDS · ${s.recTD||0} REC TD`;
+ const s=p.stats||{},fumbles=s.fumblesLost?" · "+s.fumblesLost+" FUM LOST":"";
+ if(pos==="QB")return `${s.passYds||0} PASS YDS · ${s.passTD||0} PASS TD · ${s.int||0} INT · ${s.rushYds||0} RUSH YDS · ${s.rushTD||0} RUSH TD${fumbles}`;
+ if(pos==="RB")return `${s.rushYds||0} RUSH YDS · ${s.rushTD||0} RUSH TD · ${s.carries||0} CAR · ${s.rec||0} REC · ${s.recYds||0} REC YDS · ${s.recTD||0} REC TD${fumbles}`;
+ return `${s.rec||0} REC · ${s.recYds||0} REC YDS · ${s.recTD||0} REC TD${fumbles}`;
 }
 function leaderboardScope(){
  const value=state.leaderboardWeek;
@@ -1756,7 +1757,7 @@ function leaderView(){
  <optgroup label="Postseason"><option value="playoffs" ${scope==="playoffs"?"selected":""}>Playoff totals</option>${playoffRounds().map(r=>`<option value="${r}" ${scope===r?"selected":""}>${r}</option>`).join("")}</optgroup>
  </select></div>
  <div class="actions" style="grid-template-columns:repeat(4,1fr)">${positions.map(p=>`<button class="${p===pos?"":"secondary"}" data-pos="${p}" aria-pressed="${p===pos}">${p}</button>`).join("")}</div>
- <p class="muted">${summary} Full PPR scoring (1 point per reception).</p>
+ <p class="muted">${summary} Full PPR scoring (1 point per reception; −2 points per lost fumble).</p>
  ${missing?`<p class="notice">${missing}</p>`:""}
  ${players.length?players.map((p,i)=>`<div class="rank team-skin" style="${teamStyle(state.teams[p.teamId])}"><span class="ranknum">#${i+1}</span><div class="rankmain"><b>${playerLink(p)}</b><small>${teamLink(state.teams[p.teamId])} · #${p.number} · ${p.position}${postseason&&p.playoffGames?" · "+p.playoffGames+" GP":""}</small><small>${statLine(p,p.position)}</small><small>${playerStatusMarkup(p)}</small></div><div class="rank-score"><span class="points">${p.points}</span><small>FANTASY PTS</small><small>${p.stats?.[metric]||0} ${pos==="QB"?"PASS YDS":"YDS"}</small></div></div>`).join(""):`<div class="empty">${empty}</div>`}
  </div>`;
@@ -2167,7 +2168,7 @@ function playerProfileView(){
  <div class="panel"><h2>Career history</h2>${career.rows.map(r=>`<div class="dynasty-record-row"><span><b>Season ${r.season}</b><small class="dynasty-block">${esc(r.team)} · ${esc(statLine(r,r.position))}</small></span><b>${r.points} pts</b></div>`).join("")||'<div class="empty">No recorded seasons.</div>'}<small>Season records include saved regular-season stats.</small></div>
  <div class="panel"><h2>${p?"Season "+state.seasonNumber+" game log":"Game logs"}</h2>${weekly.map(([w,b])=>`<div class="dynasty-record-row"><span><b>Week ${w}${esc(profileGameLabel(team,Number(w)))}</b><small class="dynasty-block">${b.injured?"Did not play · injury":esc(statLine(b,p.position))}</small></span><b>${b.injured?"DNP":b.points+" pts"}</b></div>`).join("")}${playoff.map(([round,b])=>`<div class="dynasty-record-row"><span><b>${esc(round)}</b><small class="dynasty-block">${b.injured?"Did not play · injury":esc(statLine(b,p.position))}</small></span><b>${b.injured?"DNP":b.points+" pts"}</b></div>`).join("")}${!weekly.length&&!playoff.length?'<div class="empty">No current game logs available.</div>':""}${career.rows.filter(r=>r.logs?.length).map(r=>`<details class="dynasty-archive"><summary>Season ${r.season} game logs</summary>${r.logs.map(([week,pts,stats,dnp])=>`<div class="dynasty-record-row"><span><b>${typeof week==="number"?"Week "+week:esc(week)}</b><small class="dynasty-block">${dnp?"Did not play · injury":esc(statLine({stats:unpackLogStats(stats,r.position)},r.position))}</small></span><b>${dnp?"DNP":pts+" pts"}</b></div>`).join("")}</details>`).join("")}<small>Older game logs that were not recorded are unavailable.</small></div>`;
 }
-function logKeys(pos){return pos==="QB"?["passYds","passTD","int","rushYds","rushTD","carries"]:pos==="RB"?["rushYds","rushTD","carries","rec","recYds","recTD"]:["rec","recYds","recTD"]}
+function logKeys(pos){return [...(pos==="QB"?["passYds","passTD","int","rushYds","rushTD","carries"]:pos==="RB"?["rushYds","rushTD","carries","rec","recYds","recTD"]:["rec","recYds","recTD"]),"fumblesLost"]}
 function compactPlayerLogs(p){const pack=(key,b)=>[key,Number(b.points)||0,logKeys(p.position).map(k=>b.stats?.[k]||0),b.injured?1:0];return [...Object.entries(p.weeklyStats||{}).map(([w,b])=>pack(Number(w),b)),...Object.entries(p.playoffStats||{}).map(([r,b])=>pack(r,b))]}
 function unpackLogStats(arr,pos){return Object.fromEntries(logKeys(pos).map((k,i)=>[k,arr?.[i]||0]))}
 function resultTeamIds(r){return [r.homeId??state.teams.find(t=>t.name===r.home)?.id,r.awayId??state.teams.find(t=>t.name===r.away)?.id]}
@@ -2285,7 +2286,7 @@ function broadcastGame(home,away,desired=null){
    gain=Math.min(100-yard,qbRushGain(sneak));td=yard+gain>=100;
    inc(0,"carries",1);inc(0,"rushYds",gain);if(td)inc(0,"rushTD",1);
    text=name(offense,0)+(sneak?" takes a QB sneak for ":" scrambles for ")+gain+" yard"+(Math.abs(gain)===1?"":"s")+".";
-   if(!td&&Math.random()<.012){turnover=true;kind="turnover";text+=" Fumble! "+label(other)+" recovers."}
+   if(!td&&Math.random()<.012){inc(0,"fumblesLost",1);turnover=true;kind="turnover";text+=" Fumble lost by "+name(offense,0)+"! "+label(other)+" recovers."}
   }else if(pass){
    const roll=Math.random(),q=rating(offense,0),targetRoll=Math.random();
    let receiver=targetRoll<.30?2:targetRoll<.50?3:targetRoll<.66?1:-1;
@@ -2300,13 +2301,13 @@ function broadcastGame(home,away,desired=null){
     inc(0,"passYds",gain);if(td)inc(0,"passTD",1);
     if(receiver>=0){inc(receiver,"rec",1);inc(receiver,"recYds",gain);if(td)inc(receiver,"recTD",1)}
     text=name(offense,0)+" finds "+receiverName+" for "+gain+" yards.";
-    if(!td&&gain>0&&Math.random()<.012){turnover=true;kind="turnover";text+=" Fumble recovered by "+label(other)+"!"}
+    if(!td&&gain>0&&Math.random()<.012){if(receiver>=0)inc(receiver,"fumblesLost",1);turnover=true;kind="turnover";text+=" Fumble lost by "+receiverName+"! "+label(other)+" recovers."}
    }else{incomplete=true;text="Incomplete pass by "+name(offense,0)+"."}
   }else{
    gain=Math.round(rushingGain()*(1+(rating(offense,1)-80)*.009+bias));gain=Math.min(100-yard,gain);td=yard+gain>=100;
    inc(1,"carries",1);inc(1,"rushYds",gain);if(td)inc(1,"rushTD",1);
    text=name(offense,1)+" rushes for "+gain+" yard"+(Math.abs(gain)===1?"":"s")+".";
-   if(!td&&Math.random()<.012){turnover=true;kind="turnover";text+=" Fumble! "+label(other)+" recovers."}
+   if(!td&&Math.random()<.012){inc(1,"fumblesLost",1);turnover=true;kind="turnover";text+=" Fumble lost by "+name(offense,1)+"! "+label(other)+" recovers."}
   }
   charge(incomplete?rand(6,12):late&&trailing?rand(10,19):rand(20,38));
   yard+=gain;
