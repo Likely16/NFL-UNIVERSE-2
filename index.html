@@ -766,7 +766,7 @@ const customFranchiseLogos=Object.freeze({"charlestonprivateers":true,"portlands
 const sourceLogoPalettes=Object.freeze({"charlestonprivateers":["#004650","#dedede"],"portlandsonics":["#00309a","#ffc010"],"torontoblues":["#0030a0","#dedede"],"clevelandbarons":["#ff6010","#181818"],"louisvillestallions":["#0040c0","#181818"],"newjerseyreds":["#b80020","#181818"],"newyorkscrapers":["#0030a0","#e02030"],"oaklandiron":["#283030","#cccccc"],"saltlakecitypioneers":["#501060","#ffc020"],"sanantoniocoppers":["#c05000","#202020"],"virginiamariners":["#1080c0","#d0b030"],"bostonbrowns":["#503018","#f0c050"],"carolinastorm":["#008090","#303030"],"columbusjackets":["#003080","#e01020"],"floridacrocs":["#105020","#ff7010"],"indianapoachers":["#104030","#c0b040"],"lasvegasknights":["#d0a060","#303030"],"memphishounds":["#202020","#cccccc"],"oklahomarebels":["#b81020","#b0b0b0"],"orlandosurge":["#004090","#00c0f0"],"washingtonpatriots":["#102850","#c01020"],"elpasosundevils":["#f07000","#900010"],"illinoisbulls":["#801020","#d0b070"],"milwaukeegreens":["#105020","#d09010"],"montrealicemen":["#002050","#d0d0d0"],"newhampshirelumberjacks":["#004020","#ffc020"],"ohiodestroyers":["#301050","#f0c010"],"sandiegopilots":["#002050","#ff7000"],"stlouisarchers":["#002040","#f0b010"],"brooklynkings":["#401050","#101010"],"ottawatrojans":["#a00010","#ffd010"],"sacramentoexpress":["#002050","#107040"]});
 const classicLogoCache=new Map(),logoVariantCache=new Map(),logoJobs=new Map();
 function logoNameKey(name){return String(name||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/[^a-z0-9]/g,"")}
-const classicAliases=Object.freeze({saltlakepioneers:"saltlakecitypioneers",slcpioneers:"saltlakecitypioneers",santoniocoppers:"sanantoniocoppers",sacoppers:"sanantoniocoppers",sanantoniocopper:"sanantoniocoppers",nhlumberjacks:"newhampshirelumberjacks",newhampshirelumberjack:"newhampshirelumberjacks",pioneers:"saltlakecitypioneers",coppers:"sanantoniocoppers",lumberjacks:"newhampshirelumberjacks"});
+const classicAliases=Object.freeze({saltlakepioneers:"saltlakecitypioneers",slcpioneers:"saltlakecitypioneers",santoniocoppers:"sanantoniocoppers",sacoppers:"sanantoniocoppers",sanantoniocopper:"sanantoniocoppers",nhlumberjacks:"newhampshirelumberjacks",newhampshirelumberjack:"newhampshirelumberjacks",pioneers:"saltlakecitypioneers",coppers:"sanantoniocoppers",lumberjacks:"newhampshirelumberjacks",splitters:"newhampshirelumberjacks",nhsplitters:"newhampshirelumberjacks",newhampshiresplitters:"newhampshirelumberjacks"});
 function classicLogoKey(name){
  const k=logoNameKey(name);
  return Object.prototype.hasOwnProperty.call(customFranchiseLogos,k)?k:Object.prototype.hasOwnProperty.call(classicAliases,k)?classicAliases[k]:"";
@@ -2040,7 +2040,16 @@ function initLivingLeague(){
  if(!Array.isArray(state.retiredPlayers))state.retiredPlayers=[];
  if(!Array.isArray(state.hallOfFame))state.hallOfFame=[];
  if(!Array.isArray(state.injuryNews))state.injuryNews=[];
- for(const t of state.teams){for(const p of t.players)initLivingPlayer(p);ensureReserves(t);}
+ for(const t of state.teams){
+  // Restore the approved axe/tree mark for an already-renamed Splitters team once.
+  // Retain later manual customizations and uploaded artwork.
+  if(!t.splittersAliasInitialized){
+   const key=logoNameKey(t.name);
+   if(["splitters","nhsplitters","newhampshiresplitters"].includes(key)&&t.logoOverride?.type==="generated"&&t.logoOverride.key===key)delete t.logoOverride;
+   t.splittersAliasInitialized=true;
+  }
+  for(const p of t.players)initLivingPlayer(p);ensureReserves(t);
+ }
  for(const t of state.offseason?.rosters||[])for(const p of t)initLivingPlayer(p,!!p.rookieSeason);
  for(const p of state.offseason?.prospects||[])initLivingPlayer(p,true);
  const archived=state.stage==="Complete"?state.history.find(h=>h.season===state.seasonNumber):null;
@@ -2348,26 +2357,36 @@ function broadcastFixture(kind,gameId){
 }
 const LIVE_SAVE_KEY="nflUniverseLiveBroadcastV1";
 const COMMENTARY_KEY="nflUniverseCommentaryV1";
-let commentaryOn=false,commentaryUtterance=null,commentaryDeadline=0,commentaryFailed=false;
+let commentaryOn=false,commentaryUtterance=null,commentaryDeadline=0,commentaryStartDeadline=0,commentaryStarted=false,commentaryFailed=false,commentaryErrors=0;
 try{commentaryOn=localStorage.getItem(COMMENTARY_KEY)==="on"}catch(e){}
 function commentaryAvailable(){return typeof speechSynthesis!=="undefined"&&typeof SpeechSynthesisUtterance!=="undefined"}
-function commentaryButtonText(){return !commentaryAvailable()?"Voice commentary unavailable":commentaryFailed?"🔊 Retry voice commentary":commentaryOn?"🔊 Commentary ON":"🔇 Commentary OFF · Tap to enable"}
+function commentaryButtonText(){return !commentaryAvailable()?"Voice commentary unavailable":commentaryFailed?"🔊 Voice interrupted · Tap to retry":commentaryOn?"🔊 Commentary ON":"🔇 Commentary OFF · Tap to enable"}
 function updateCommentaryControl(){
  const button=document.getElementById("broadcastCommentary");if(!button)return;
- button.textContent=commentaryButtonText();button.disabled=!commentaryAvailable();button.setAttribute("aria-pressed",String(commentaryOn&&commentaryAvailable()));
+ button.textContent=commentaryButtonText();button.disabled=!commentaryAvailable();button.setAttribute("aria-pressed",String(commentaryOn&&!commentaryFailed&&commentaryAvailable()));
 }
-function stopCommentary(){
- const had=commentaryUtterance;commentaryUtterance=null;commentaryDeadline=0;
- if(had&&commentaryAvailable())try{speechSynthesis.cancel()}catch(e){}
+function clearCommentaryUtterance(){
+ commentaryUtterance=null;commentaryDeadline=0;commentaryStartDeadline=0;commentaryStarted=false;
 }
-function commentaryError(){
- stopCommentary();commentaryOn=false;commentaryFailed=true;
- try{localStorage.setItem(COMMENTARY_KEY,"off")}catch(e){}
- updateCommentaryControl();
+function stopCommentary(force=false){
+ const had=commentaryUtterance;clearCommentaryUtterance();
+ if((had||force)&&commentaryAvailable())try{speechSynthesis.cancel()}catch(e){}
+}
+function commentaryError(reason="unknown"){
+ stopCommentary();
+ // A transient speech-engine error must never turn the user's preference off.
+ // Try again on the next play, then ask for a fresh tap if the engine is still blocked.
+ if(reason==="not-allowed"||++commentaryErrors>=2){commentaryFailed=true;updateCommentaryControl()}
 }
 function commentaryBusy(){
  if(!commentaryUtterance)return false;
- if(Date.now()>commentaryDeadline){commentaryError();return false}
+ const now=Date.now();
+ // Some mobile engines fail to fire start/end events. Do not hold up the game.
+ if(!commentaryStarted&&now>commentaryStartDeadline){
+  if(speechSynthesis.speaking&&!speechSynthesis.pending){commentaryStarted=true}
+  else{commentaryError("start-timeout");return false}
+ }
+ if(now>commentaryDeadline){commentaryError("end-timeout");return false}
  return true;
 }
 function commentaryHighlight(e){
@@ -2448,28 +2467,35 @@ function commentaryDelivery(e){
  const [rate,pitch]=styles[mood]||styles.normal;
  return {rate:Math.min(1.27,rate*(liveSpeed===1?1:1.10)),pitch};
 }
-function announceBroadcastCurrent(final=false){
- if(!commentaryOn||!commentaryAvailable()||!liveGame||(!final&&(livePaused||liveGame.committed)))return;
- const e=liveCurrent();if(!e||(!final&&liveSpeed>1&&!commentaryHighlight(e)))return;
- if(commentaryBusy())return;
- if(!commentaryOn)return;
- const text=spokenPlay(e);if(!text)return;
+function announceBroadcastCurrent(final=false,force=false){
+ if(!commentaryOn||commentaryFailed||!commentaryAvailable()||!liveGame||(!final&&!force&&(livePaused||liveGame.committed)))return;
+ const e=liveCurrent();if(!e||(!final&&!force&&liveSpeed>1&&!commentaryHighlight(e)))return;
+ if(commentaryBusy()||commentaryFailed)return;
  try{
+  let text;
+  try{text=spokenPlay(e)}catch(err){text=String(e.text||"")}
+  if(!text)return;
   const utterance=new SpeechSynthesisUtterance(text);utterance.lang="en-US";
-  const voices=speechSynthesis.getVoices();const english=voices.filter(v=>/^en[-_]/i.test(v.lang));
-  const voice=english.find(v=>v.localService&&/premium|enhanced|natural/i.test(v.name||"")&&/^en[-_]US$/i.test(v.lang))||english.find(v=>v.localService&&/premium|enhanced|natural/i.test(v.name||""))||english.find(v=>v.default&&v.localService)||english.find(v=>/^en[-_]US$/i.test(v.lang)&&v.localService)||english.find(v=>v.localService)||english.find(v=>v.default)||english[0];
-  if(voice)utterance.voice=voice;
+  // Let the system select its installed voice. Explicit voice objects may be
+  // stale or unavailable on iOS after a refresh or interrupted audio session.
   const delivery=commentaryDelivery(e);utterance.rate=delivery.rate;utterance.pitch=delivery.pitch;utterance.volume=1;
-  commentaryUtterance=utterance;commentaryDeadline=Date.now()+Math.min(25000,Math.max(6500,text.length*95+3500));
-  utterance.onend=()=>{if(commentaryUtterance===utterance){commentaryUtterance=null;commentaryDeadline=0}};
-  utterance.onerror=()=>{if(commentaryUtterance===utterance)commentaryError()};
+  commentaryUtterance=utterance;commentaryStarted=false;commentaryStartDeadline=Date.now()+4000;
+  commentaryDeadline=Date.now()+Math.min(30000,Math.max(8000,text.length*110+5000));
+  utterance.onstart=()=>{if(commentaryUtterance===utterance){commentaryStarted=true;commentaryErrors=0}};
+  utterance.onend=()=>{if(commentaryUtterance===utterance){clearCommentaryUtterance();commentaryErrors=0}};
+  utterance.onerror=event=>{if(commentaryUtterance===utterance)commentaryError(event.error||"unknown")};
+  if(typeof speechSynthesis.resume==="function")speechSynthesis.resume();
   speechSynthesis.speak(utterance);
- }catch(e){commentaryError()}
+ }catch(e){commentaryError("synthesis-failed")}
 }
 function toggleBroadcastCommentary(){
  if(!commentaryAvailable())return;
- if(commentaryOn){commentaryOn=false;stopCommentary()}
- else{commentaryOn=true;commentaryFailed=false;if(liveGame&&!livePaused&&!liveGame.committed)announceBroadcastCurrent()}
+ if(commentaryOn&&!commentaryFailed){commentaryOn=false;stopCommentary(true)}
+ else{
+  commentaryOn=true;commentaryFailed=false;commentaryErrors=0;
+  // The button is a direct user gesture, also if paused or at a fast playback speed.
+  if(liveGame&&!liveGame.committed)announceBroadcastCurrent(false,true);
+ }
  try{localStorage.setItem(COMMENTARY_KEY,commentaryOn?"on":"off")}catch(e){}
  updateCommentaryControl();
 }
@@ -2491,7 +2517,7 @@ function startBroadcast(kind,winner=null,gameId=null){
  const sim=makeBroadcast(state.teams[f.homeId],state.teams[f.awayId],winner);
  if(!sim){setNotice("Could not generate that matchup. Try kickoff again.");return}
  liveGame={...f,...sim,season:state.seasonNumber,resultCount:state.results.length,index:1,desired:winner,reserveVersion:1,kickoffOut:[state.teams[f.homeId],state.teams[f.awayId]].map(t=>t.players.filter(playerUnavailable).map(p=>p.playerId)),committed:false};
- livePaused=false;liveSpeed=1;liveProgress=0;liveAllPlays=false;liveError="";persistBroadcast();render();announceBroadcastCurrent();startLiveTimer();
+ livePaused=false;liveSpeed=1;liveProgress=0;liveAllPlays=false;liveError="";persistBroadcast();render();commentaryFailed=false;commentaryErrors=0;announceBroadcastCurrent();updateCommentaryControl();startLiveTimer();
 }
 function stopLiveTimer(){if(liveTimer!==null){clearInterval(liveTimer);liveTimer=null}}
 function startLiveTimer(){
@@ -2500,8 +2526,9 @@ function startLiveTimer(){
  liveTimer=setInterval(()=>{
   if(!liveGame||livePaused||liveGame.committed){stopLiveTimer();return}
   const now=Date.now();liveProgress+=Math.min(now-liveTickAt,250)*(liveSpeed===1?880/1500:liveSpeed);liveTickAt=now;
+  const voiceBusy=commentaryBusy();
   if(liveProgress>=880){
-   if(liveSpeed===1&&commentaryBusy()){liveProgress=880;updateLiveClock();return}
+   if(liveSpeed===1&&voiceBusy){liveProgress=880;updateLiveClock();return}
    liveProgress-=880;advanceBroadcast();
   }else updateLiveClock();
  },80);
@@ -2513,7 +2540,7 @@ function advanceBroadcast(){
 }
 function toggleBroadcastPause(){
  if(!liveGame||liveGame.committed)return;livePaused=!livePaused;
- if(livePaused){stopLiveTimer();stopCommentary()}else{announceBroadcastCurrent();startLiveTimer()}paintLiveGame();
+ if(livePaused){stopLiveTimer();stopCommentary()}else{commentaryFailed=false;commentaryErrors=0;announceBroadcastCurrent(false,true);updateCommentaryControl();startLiveTimer()}paintLiveGame();
 }
 function setBroadcastSpeed(speed){if([1,2,4,8].includes(speed)&&speed!==liveSpeed){stopCommentary();liveSpeed=speed;paintLiveGame();announceBroadcastCurrent()}}
 function skipBroadcast(){if(!liveGame||liveGame.committed)return;liveGame.index=liveGame.events.length;persistBroadcast();finishBroadcast()}
@@ -2570,7 +2597,7 @@ function liveContents(){
  <div class="broadcast-pitch"><div class="broadcast-endzone" style="background:${readableColor(teamColors(a)[0])}">${esc(tickerAbbr(a.name))}</div><div class="broadcast-fieldbody" style="${teamStyle(a)}"><div class="broadcast-yard-numbers"><span>10</span><span>20</span><span>30</span><span>40</span><span>50</span><span>40</span><span>30</span><span>20</span><span>10</span></div><div id="broadcastBall" class="broadcast-ball" style="left:${clamp(left,2,98)}%;background:${teamColors(team)[0]}">🏈</div></div><div class="broadcast-endzone" style="background:${readableColor(teamColors(b)[0])}">${esc(tickerAbbr(b.name))}</div></div>
  <div id="broadcastPossession" class="broadcast-possession"><b>${final?esc(state.teams[g.winner].name)+" WIN":esc(team.name)+" · "+spot}</b><small>${final?"Stats saved to league":esc(e.text)}</small></div>
  ${liveError?'<p class="notice">'+esc(liveError)+'</p>':""}${!g.reserveVersion?'<p class="muted">This game was started before the reserve update. New reserve stats will be tracked from the next kickoff.</p>':""}
- ${final?'<button class="gold broadcast-wide" onclick="leaveBroadcast()">Continue to league →</button>':`<div class="broadcast-controls"><button id="broadcastPause" class="secondary" onclick="toggleBroadcastPause()">${livePaused?"▶ Resume":"Ⅱ Pause"}</button><button id="broadcastSkip" class="gold" onclick="skipBroadcast()">${liveError?"Retry save":"Skip to final"}</button></div><div class="broadcast-speeds"><span>Speed</span>${[1,2,4,8].map(n=>`<button id="broadcastSpeed${n}" class="${n===liveSpeed?"gold":"secondary"}" onclick="setBroadcastSpeed(${n})">${n}×</button>`).join("")}</div><button id="broadcastCommentary" class="secondary broadcast-commentary" aria-pressed="${commentaryOn&&commentaryAvailable()}" onclick="toggleBroadcastCommentary()" ${commentaryAvailable()?"":"disabled"}>${commentaryButtonText()}</button><button class="secondary broadcast-cancel" onclick="cancelBroadcast()">Cancel game</button>`}
+ ${final?'<button class="gold broadcast-wide" onclick="leaveBroadcast()">Continue to league →</button>':`<div class="broadcast-controls"><button id="broadcastPause" class="secondary" onclick="toggleBroadcastPause()">${livePaused?"▶ Resume":"Ⅱ Pause"}</button><button id="broadcastSkip" class="gold" onclick="skipBroadcast()">${liveError?"Retry save":"Skip to final"}</button></div><div class="broadcast-speeds"><span>Speed</span>${[1,2,4,8].map(n=>`<button id="broadcastSpeed${n}" class="${n===liveSpeed?"gold":"secondary"}" onclick="setBroadcastSpeed(${n})">${n}×</button>`).join("")}</div><button id="broadcastCommentary" class="secondary broadcast-commentary" aria-pressed="${commentaryOn&&!commentaryFailed&&commentaryAvailable()}" onclick="toggleBroadcastCommentary()" ${commentaryAvailable()?"":"disabled"}>${commentaryButtonText()}</button><button class="secondary broadcast-cancel" onclick="cancelBroadcast()">Cancel game</button>`}
  </div><div class="panel"><h2>Play-by-play</h2><div id="broadcastPlayFeed" class="broadcast-play-feed">${visible.map((p,i)=>`<div data-live-play="${g.index-1-i}" class="broadcast-play ${p.kind==="score"?"broadcast-scoring":""}"><small>${livePeriodLabel(p.q)} · ${liveClockText(p.clock)}</small><span>${esc(p.text)}</span></div>`).join("")}</div><button id="broadcastPlayToggle" class="secondary broadcast-wide" onclick="liveAllPlays=!liveAllPlays;paintLiveGame()" ${latest.length>8?"":"disabled"}>${liveAllPlays?"Show recent plays":latest.length>8?"Show all "+latest.length+" plays":"More plays will appear here"}</button></div>
  <div class="panel"><h2>Live fantasy box score</h2><p class="muted">Full PPR · ${final?"Final totals recorded":"Totals update after every play"}</p><h3>${esc(a.name)}</h3><div id="broadcastHomePlayers">${livePlayerRows(a,0,data)}</div><h3>${esc(b.name)}</h3><div id="broadcastAwayPlayers">${livePlayerRows(b,1,data)}</div></div>`;
 }

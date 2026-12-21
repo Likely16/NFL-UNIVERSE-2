@@ -1,4 +1,4 @@
-const CACHE = "nfl-universe-v3-1-9-fumble-penalty";
+const CACHE = "nfl-universe-v3-2-1-splitters-logo";
 const FILES = ["./", "./index.html", "./manifest.webmanifest", "./icon.svg"];
 self.addEventListener("install", event => {
   event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(FILES)).then(() => self.skipWaiting()));
