@@ -2372,9 +2372,80 @@ function commentaryBusy(){
 function commentaryHighlight(e){
  return e.final||e.break||e.kind==="score"||e.kind==="turnover"||!!e.injury||(e.delta||[]).some(d=>["rushYds","passYds","recYds"].includes(d[2])&&d[3]>=20);
 }
+function commentaryChoice(e,lines,salt=0){
+ const index=liveGame?.index||0;
+ const hash=seedLiving((e.text||"")+"|"+index+"|"+salt);
+ return lines[hash%lines.length];
+}
+function commentaryMood(e){
+ const text=e.text||"",delta=e.delta||[];
+ if(e.final)return "finish";
+ if(e.points&&e.points[1]>=6)return "touchdown";
+ if(/intercepted!|Fumble!? |Turnover on downs\./i.test(text))return "turnover";
+ if(e.points)return "score";
+ if(delta.some(d=>["rushYds","passYds","recYds"].includes(d[2])&&d[3]>=20))return "big";
+ if(e.injury)return "injury";
+ if(e.break)return "break";
+ if(/is sacked for/i.test(text))return "sack";
+ return "normal";
+}
 function spokenPlay(e){
- // Read the actual event, which already contains the custom starter or reserve names.
- return String(e.text||"").replace(/(\d)–(\d)/g,"$1 to $2").replace(/\bQB\b/g,"quarterback").replace(/\bTOUCHDOWN\b/g,"Touchdown").replace(/\s+/g," ").trim();
+ // Only embellish recorded facts. All names and gains come from the original play.
+ let text=String(e.text||"").trim();if(!text)return "";
+ const mood=commentaryMood(e),pick=(lines,salt=0)=>commentaryChoice(e,lines,salt);
+ const yardWord=n=>Math.abs(Number(n))===1?"yard":"yards";
+ // Use the original names from the generated play. Any unmatched format stays verbatim.
+ if(/ finds .+ for \d+ yards\./.test(text)){
+  text=text.replace(/^(.*?) finds (.*?) for (\d+) yards\./,(all,qb,receiver,gain)=>pick([
+   qb+" fires to "+receiver+". Complete for "+gain+" "+yardWord(gain)+"!",
+   qb+" connects with "+receiver+" for "+gain+" "+yardWord(gain)+".",
+   qb+" to "+receiver+"... a gain of "+gain+" "+yardWord(gain)+".",
+   qb+" finds "+receiver+"! That's "+gain+" "+yardWord(gain)+"."
+  ]));
+ }else if(/ rushes for -?\d+ yards?\./.test(text)){
+  text=text.replace(/^(.*?) rushes for (-?\d+) yards?\./,(all,runner,gain)=>{
+   const n=Number(gain),yards=Math.abs(n)+" "+yardWord(n);
+   return n<0?pick([runner+" is stopped for a loss of "+yards+".",runner+" goes nowhere! A loss of "+yards+"."]):n===0?runner+" is stopped for no gain.":pick([runner+" takes the handoff... "+yards+" on the ground.",runner+" carries for "+yards+".",runner+" picks up "+yards+" on the run."]);
+  });
+ }else if(/ scrambles for -?\d+ yards?\./.test(text)){
+  text=text.replace(/^(.*?) scrambles for (-?\d+) yards?\./,(all,qb,gain)=>Number(gain)>0?pick([qb+" keeps it! "+gain+" "+yardWord(gain)+" on the scramble.",qb+" takes off on his own, picking up "+gain+" "+yardWord(gain)+"."]):all);
+ }else if(/^Incomplete pass by /.test(text)){
+  text=text.replace(/^Incomplete pass by /,()=>pick(["Incomplete pass from ","No completion for ","That pass is incomplete, thrown by "]));
+ }
+ // Keep descriptions specific to the actual outcome; avoid inventing defenders or catches.
+ if(mood==="touchdown"){
+  text=text.replace(/ TOUCHDOWN ([^!]+)!/,(all,team)=>pick([" And that's a touchdown, "+team+"!"," Into the end zone! Touchdown, "+team+"!"," They get six! Touchdown, "+team+"!"],2));
+  text=pick(["Here we go! ","Oh, what a play! ",""],3)+text;
+ }else if(mood==="turnover"){
+  text=pick(["Oh, that's a huge turn of events! ","What a momentum swing! ","Oh no! ",""],4)+text;
+ }else if(mood==="big"){
+  text=pick(["What a gain! ","A big play here! ","Look at that! ",""],5)+text;
+ }else if(mood==="sack")text=pick(["The pressure gets there! ","The defense makes a play! ",""],6)+text;
+ else if(mood==="finish"){
+  const result=liveGame?broadcastReduce(liveGame.events,liveGame.index).scores:[0,0];
+  if(liveGame&&Math.abs(result[0]-result[1])<=3)text="What a finish! "+text;
+  else text=pick(["And that'll do it! ","That's the ballgame! ",""],7)+text;
+ }else if(mood==="score"){
+  text=pick(["The points are on the board! ","",""],8)+text;
+ }else if(mood==="break"){
+  if(e.q===5)text="We're not done yet! "+text;
+  else if(e.q===1)text="And we're underway! "+text;
+ }else if(/ misses a \d+-yard field goal\./.test(text))text=pick(["No good! ","The kick is off target! ",""],9)+text;
+ if(e.injury)text+=" Hopefully he'll be all right.";
+ // A late game scoring play can tie the game or flip the lead.
+ if(e.points&&liveGame&&(e.q===4||e.q>=5)&&e.clock<=120){
+  const scores=broadcastReduce(liveGame.events,liveGame.index).scores;
+  const side=e.points[0],other=1-side,previous=scores[side]-e.points[1];
+  if(scores[side]===scores[other])text+=" And we are all tied up!";
+  else if(previous<=scores[other]&&scores[side]>scores[other])text+=" They take the lead late in the game!";
+ }
+ return text.replace(/(\d)–(\d)/g,"$1 to $2").replace(/\bQB\b/g,"quarterback").replace(/\bWR\b/g,"wide receiver").replace(/\bRB\b/g,"running back").replace(/\bTE\b/g,"tight end").replace(/\bTOUCHDOWN\b/g,"Touchdown").replace(/\s+/g," ").trim();
+}
+function commentaryDelivery(e){
+ const mood=commentaryMood(e);
+ const styles={touchdown:[1.12,1.18],turnover:[1.10,1.13],big:[1.10,1.10],score:[1.06,1.06],finish:[.99,1.10],injury:[.94,.95],sack:[1.04,1.04],break:[.98,1.01],normal:[1.04,1]};
+ const [rate,pitch]=styles[mood]||styles.normal;
+ return {rate:Math.min(1.27,rate*(liveSpeed===1?1:1.10)),pitch};
 }
 function announceBroadcastCurrent(final=false){
  if(!commentaryOn||!commentaryAvailable()||!liveGame||(!final&&(livePaused||liveGame.committed)))return;
@@ -2385,9 +2456,9 @@ function announceBroadcastCurrent(final=false){
  try{
   const utterance=new SpeechSynthesisUtterance(text);utterance.lang="en-US";
   const voices=speechSynthesis.getVoices();const english=voices.filter(v=>/^en[-_]/i.test(v.lang));
-  const voice=english.find(v=>v.default&&v.localService)||english.find(v=>/^en[-_]US$/i.test(v.lang)&&v.localService)||english.find(v=>v.localService)||english.find(v=>v.default)||english[0];
+  const voice=english.find(v=>v.localService&&/premium|enhanced|natural/i.test(v.name||"")&&/^en[-_]US$/i.test(v.lang))||english.find(v=>v.localService&&/premium|enhanced|natural/i.test(v.name||""))||english.find(v=>v.default&&v.localService)||english.find(v=>/^en[-_]US$/i.test(v.lang)&&v.localService)||english.find(v=>v.localService)||english.find(v=>v.default)||english[0];
   if(voice)utterance.voice=voice;
-  utterance.rate=liveSpeed===1?1.08:1.18;utterance.pitch=e.kind==="score"||e.final?1.12:1;utterance.volume=1;
+  const delivery=commentaryDelivery(e);utterance.rate=delivery.rate;utterance.pitch=delivery.pitch;utterance.volume=1;
   commentaryUtterance=utterance;commentaryDeadline=Date.now()+Math.min(25000,Math.max(6500,text.length*95+3500));
   utterance.onend=()=>{if(commentaryUtterance===utterance){commentaryUtterance=null;commentaryDeadline=0}};
   utterance.onerror=()=>{if(commentaryUtterance===utterance)commentaryError()};

@@ -1,4 +1,4 @@
-const CACHE = "nfl-universe-v3-1-7-voice-commentary";
+const CACHE = "nfl-universe-v3-1-8-expressive-commentary";
 const FILES = ["./", "./index.html", "./manifest.webmanifest", "./icon.svg"];
 self.addEventListener("install", event => {
   event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(FILES)).then(() => self.skipWaiting()));
